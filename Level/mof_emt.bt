@@ -9,8 +9,8 @@
 // File Mask: *.emt
 //  ID Bytes: 00 54 4D 45
 //
-//  HINWEIS: Aus Session-Snippets rekonstruiert. Header/Globals/Typedefs/Loop-Logik
-//  sind 1:1 aus der Session; in 010 Editor gegenpruefen (maszgeblich: Chat 73fe9bb4).
+//  NOTE: Reconstructed from session snippets. Headers/globals/typedefs/loop logic
+//  are 1:1 from the session; verify in 010 Editor (authoritative source: Chat 73fe9bb4).
 //
 // -- FORMAT --------------------------------------------------------------------
 //   Header (32B):
@@ -23,7 +23,7 @@
 //     LevelLoopFrames(u32) + EntityOffsets(u32[EntityCount+1])
 //     EntityDataBase = OffC + 4 + (EntityCount+1)*4
 //     Entity[i] @ EntityDataBase + EntityOffsets[i]:
-//       RuntimePtr(u32) + int16[3][BoneCount] SNORM16 Bone-Quaternionen
+//       RuntimePtr(u32) + int16[3][BoneCount] SNORM16 Bone quaternions
 //       BoneCount = (EntityOffsets[i+1]-EntityOffsets[i]-4)/6
 //       EMT bone[N] -> SKL BoneNames[N] (1:1)
 //   Section B (OffB):
@@ -101,7 +101,7 @@ uint32 LevelLoopFrames;
 uint32 EntityOffsets[Header.EntityCount + 1];
 g_eBase = Header.OffC + 4 + (Header.EntityCount + 1) * 4;
 
-// Entities: RuntimePtr + SNORM16 bone quats (int16[3] je Bone)
+// Entities: RuntimePtr + SNORM16 bone quats (int16[3] per Bone)
 for (i = 0; i < (int)Header.EntityCount; i++) {
     g_eBones = (EntityOffsets[i+1] - EntityOffsets[i] - 4) / 6;
     FSeek(g_eBase + EntityOffsets[i]);
@@ -115,7 +115,7 @@ FSeek(Header.OffB);
 uint32 SkelCount;
 uint32 BRecordPtrs[SkelCount] <format=hex>;
 
-// LEKS-Bloecke ueber Loop (BoneDataPtr + SNORM16 quats)
+// LEKS-blocks via loop (BoneDataPtr + SNORM16 quats)
 for (i = 0; i < (int)SkelCount; i++) {
     g_brPtr = BRecordPtrs[i];
     g_leksP = ReadUInt(g_brPtr + 4);     // LEKSPtr
@@ -126,12 +126,12 @@ for (i = 0; i < (int)SkelCount; i++) {
     FSeek(g_bdPtr);
     uint16 BDCount;                      // = BoneCount
     if (g_bCount > 0 && g_bCount < 256)
-        int16 BoneQuats[g_bCount * 3];   // SNORM16 XYZ je Bone
+        int16 BoneQuats[g_bCount * 3];   // SNORM16 XYZ per Bone
 }
 
-// Section A Prolog (variable Records) - hier nur Start markiert
+// Section A Prolog (variable records) - only the start is marked here
 FSeek(0x20);
-// (Prolog-Records type/size/payload bei Bedarf hier parsen)
+// (Parse Prolog records type/size/payload here if needed)
 
 // Section A Table
 FSeek(Header.OffA);
