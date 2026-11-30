@@ -1,16 +1,15 @@
-PSP ist ein Xbox Runtime-Dump — die Datei wurde direkt aus dem Arbeitsspeicher gespeichert. Die Pointer 0x0040c5d8, 0x0040c071 sind Xbox-Runtime-Adressen (Basis 0x00400000), nicht File-Offsets. Das bedeutet:
-Struktur:
+PSP is an Xbox runtime dump—the file was saved directly from the system's RAM. The pointers 0x0040c5d8 and 0x0040c071 are Xbox runtime addresses (based at 0x00400000), not file offsets. This means:
+Structure:
 
-Header: PBSP_HEADER\x00 (12 B) + 3 Runtime-Pointer + Stack-Adresse
-Ab +0x28: BSP-Node-Array, Stride 16 Bytes pro Node
+Header: PBSP_HEADER\x00 (12 bytes) + 3 runtime pointers + stack address
+From +0x28 onwards: BSP node array, with a stride of 16 bytes per node
 
-float — Split-Plane-Wert (19.9, 69.3, -13.4, 38.7…) — das sind World-Space-Koordinaten
-uint32 — Offset zum nächsten Node (linear aufsteigend: 0x38, 0x48, 0x58…)
-uint32 — Count/Flags
-uint32 — Runtime-Pointer (0 wenn Leaf)
+float — split-plane value (19.9, 69.3, -13.4, 38.7…) — these are world-space coordinates
+uint32 — offset to the next node (linearly increasing: 0x38, 0x48, 0x58…)
+uint32 — count/flags
+uint32 — runtime pointer (0 if it is a leaf node)
 
 
-Ab ca. Node 8: float=0, dann dichte uint16-Paare — das ist der Index-Buffer (Polygon-Indizes, die aus dem BSP-Baum referenziert werden)
-Letzte Bytes: ff ff = Strip-Restart-Marker — bestätigt uint16 Triangle Strips, identisch zu MSH
-
-Fazit für die Geo-Frage: PSP enthält den BSP-Baum + Index-Buffer für Kollision/Physics. Die eigentliche Render-Geometrie mit Vertices und UVs steckt im BPD, nicht im PSP. PSP allein reicht nicht — du brauchst BPD für die visuelle Geo.
+From approximately node 8 onwards: float=0, followed by a dense sequence of uint16 pairs—this is the index buffer (polygon indices referenced by the BSP tree)
+Final bytes: ff ff = strip-restart marker—confirms the use of uint16 triangle strips, identical to the MSH format.
+Conclusion regarding the geometry question: The PSP file contains the BSP tree and the index buffer used for collision/physics. The actual render geometry—including vertices and UVs—is stored in the BPD file, not the PSP. The PSP file alone is insufficient; you need the BPD file for the visual geometry.
