@@ -1,4 +1,4 @@
 py -m pip install glfw PyOpenGL PyOpenGL_accelerate pillow numpy
 
-Was funktioniert — BPD Terrain, CDB Wireframe, CPT Texturen, MSH additiv, Level-Folder-Auto-Load, alle Levels crash-frei.
-Was als nächstes ansteht — MSH WorldPos via EMT (Format komplett dokumentiert, Transformation approximiert), BPD Texturierung (SubMesh-Centroid-Matching ist drin, Tex-Index-Alignment fehlt noch), restliche BPD Strip-Artefakte (A,?,A Restart-Pattern
+What works — BPD terrain, CDB wireframe, CPT textures, MSH additives, automatic level-folder loading; all levels are crash-free.
+What's next — MSH WorldPos via EMT (Format fully documented, transformation approximated), BPD Texturing (Submesh centroid matching is included; texture index alignment is still missing), remaining BPD strip artifacts (A,?,A Restart pattern)
