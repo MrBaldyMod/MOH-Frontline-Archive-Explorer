@@ -40,3 +40,198 @@ Loading rifle_ammo_med.msh...
 HINWEIS: src/EA_Image nicht gefunden — nur fmt=125 Texturen werden geladen
 HINWEIS: reversebox nicht gefunden — langsamer Python-Fallback
 MOHF Viewer  |  G=Geo  A=ART.cpt  M=MSH/MPK  R=Reset  T=Top  F=Front  ESC=Quit
+
+=== 2026-12-04 07:14:34 ===
+HINWEIS: src/EA_Image nicht gefunden — nur fmt=125 Texturen werden geladen
+HINWEIS: reversebox nicht gefunden — numpy-Fallback
+MOHF Viewer  |  G=Geo  A=ART.cpt  M=MSH/MPK  R=Reset  T=Top  F=Front  ESC=Quit
+  1_08_Chest_Ornate.msh: 0v
+
+=== 2026-12-04 07:15:37 ===
+HINWEIS: src/EA_Image nicht gefunden — nur fmt=125 Texturen werden geladen
+HINWEIS: reversebox nicht gefunden — numpy-Fallback
+MOHF Viewer  |  G=Geo  A=ART.cpt  M=MSH/MPK  R=Reset  T=Top  F=Front  ESC=Quit
+Lade Texturen aus 1_1_Art.cpt...
+  ART.cpt: 2 SHPX, 0 dekodiert
+  0 GL-Texturen hochgeladen
+
+=== 2026-12-04 09:08:35 ===
+HINWEIS: src/EA_Image nicht gefunden — nur fmt=125 Texturen werden geladen
+HINWEIS: reversebox nicht gefunden — numpy-Fallback
+MOHF Viewer  |  G=Geo  A=ART.cpt  M=MSH/MPK  R=Reset  T=Top  F=Front  ESC=Quit
+  crate.msh: 24v
+  Level-Radius: 0.9 units
+  Gesamt: 24v 12t
+  9mm.msh: 14v
+  Level-Radius: 0.0 units
+  Gesamt: 14v 12t
+
+=== 2026-12-04 09:59:33 ===
+HINWEIS: src/EA_Image nicht gefunden — nur fmt=125 Texturen werden geladen
+Morton: numpy-Decoder, Abgleich mit reversebox OK
+  Level-Radius: 85.0 units
+  40 GL-Texturen hochgeladen
+
+=== 2026-12-04 09:59:37 ===
+HINWEIS: src/EA_Image nicht gefunden — nur fmt=125 Texturen werden geladen
+Morton: numpy-Decoder, Abgleich mit reversebox OK
+  Level-Radius: 85.0 units
+  40 GL-Texturen hochgeladen
+
+=== 2026-12-04 09:59:42 ===
+HINWEIS: src/EA_Image nicht gefunden — nur fmt=125 Texturen werden geladen
+Morton: numpy-Decoder, Abgleich mit reversebox OK
+  Level-Radius: 85.0 units
+  40 GL-Texturen hochgeladen
+
+=== 2026-12-04 09:59:46 ===
+HINWEIS: src/EA_Image nicht gefunden — nur fmt=125 Texturen werden geladen
+Morton: numpy-Decoder, Abgleich mit reversebox OK
+  Level-Radius: 85.0 units
+  40 GL-Texturen hochgeladen
+
+=== 2026-12-04 09:59:59 ===
+HINWEIS: src/EA_Image nicht gefunden — nur fmt=125 Texturen werden geladen
+Morton: numpy-Decoder, Abgleich mit reversebox OK
+  Level-Radius: 85.0 units
+  40 GL-Texturen hochgeladen
+
+=== 2026-12-04 10:00:10 ===
+HINWEIS: src/EA_Image nicht gefunden — nur fmt=125 Texturen werden geladen
+Morton: numpy-Decoder, Abgleich mit reversebox OK
+  Level-Radius: 85.0 units
+  40 GL-Texturen hochgeladen
+
+=== 2026-12-04 10:00:14 ===
+HINWEIS: src/EA_Image nicht gefunden — nur fmt=125 Texturen werden geladen
+Morton: numpy-Decoder, Abgleich mit reversebox OK
+  Level-Radius: 85.0 units
+  40 GL-Texturen hochgeladen
+
+=== 2026-12-04 10:00:18 ===
+HINWEIS: src/EA_Image nicht gefunden — nur fmt=125 Texturen werden geladen
+Morton: numpy-Decoder, Abgleich mit reversebox OK
+  Level-Radius: 85.0 units
+  40 GL-Texturen hochgeladen
+
+=== 2026-12-04 10:00:22 ===
+HINWEIS: src/EA_Image nicht gefunden — nur fmt=125 Texturen werden geladen
+Morton: numpy-Decoder, Abgleich mit reversebox OK
+  Level-Radius: 85.0 units
+  40 GL-Texturen hochgeladen
+
+=== 2026-12-04 10:00:26 ===
+HINWEIS: src/EA_Image nicht gefunden — nur fmt=125 Texturen werden geladen
+Morton: numpy-Decoder, Abgleich mit reversebox OK
+  Level-Radius: 85.0 units
+  40 GL-Texturen hochgeladen
+
+=== 2026-12-04 10:00:30 ===
+HINWEIS: src/EA_Image nicht gefunden — nur fmt=125 Texturen werden geladen
+Morton: numpy-Decoder, Abgleich mit reversebox OK
+  Level-Radius: 85.0 units
+  40 GL-Texturen hochgeladen
+
+=== 2026-12-04 10:01:44 ===
+HINWEIS: src/EA_Image nicht gefunden â€” nur fmt=125 Texturen werden geladen
+Morton: numpy-Decoder, Abgleich mit reversebox OK
+--- 9mm.msh
+  14v 12t, 2 Material-Hashes, 0 eingebettete Texturen, SHPX im File: 2
+  Level-Radius: 0.0 units
+--- Bullethole.xsh
+  Bullethole.xsh: fmt=125 64x64 OK
+  Level-Radius: 0.7 units
+  1 GL-Texturen hochgeladen
+--- crate.msh
+  24v 12t, 1 Material-Hashes, 0 eingebettete Texturen, SHPX im File: 1
+  Level-Radius: 0.9 units
+--- gold_metal-logo.xsh
+  gold_metal-logo.xsh: fmt=96 128x128 OK
+  Level-Radius: 0.7 units
+  1 GL-Texturen hochgeladen
+=== 0 Fehler
+
+=== 2026-12-04 10:03:06 ===
+HINWEIS: src/EA_Image nicht gefunden — PAL8-Paletten werden nativ gelesen (kein EA-GM-Fallback)
+Morton: numpy-Decoder, Abgleich mit reversebox OK
+--- 9mm.msh
+  14v 12t, 2 Material-Hashes, 2 eingebettete Texturen, SHPX im File: 2
+  Textur 0: 32x16
+  Textur 1: 32x32
+  Level-Radius: 0.0 units
+  2 GL-Texturen hochgeladen
+--- Bullethole.xsh
+  Bullethole.xsh: fmt=125 64x64 OK
+  Level-Radius: 0.7 units
+  1 GL-Texturen hochgeladen
+--- crate.msh
+  24v 12t, 1 Material-Hashes, 1 eingebettete Texturen, SHPX im File: 1
+  Textur 0: 64x64
+  Level-Radius: 0.9 units
+  1 GL-Texturen hochgeladen
+--- gold_metal-logo.xsh
+  gold_metal-logo.xsh: fmt=96 128x128 OK
+  Level-Radius: 0.7 units
+  1 GL-Texturen hochgeladen
+=== 0 Fehler
+
+=== 2026-12-04 10:03:31 ===
+HINWEIS: src/EA_Image nicht gefunden — PAL8-Paletten werden nativ gelesen (kein EA-GM-Fallback)
+Morton: numpy-Decoder, Abgleich mit reversebox OK
+MOHF Viewer  |  G=Geo  A=ART.cpt  M=MSH/MPK  X=XSH  R=Reset  T=Top  F=Front  ESC=Quit
+
+=== 2026-12-04 10:10:34 ===
+HINWEIS: src/EA_Image nicht gefunden — PAL8-Paletten werden nativ gelesen (kein EA-GM-Fallback)
+Morton: numpy-Decoder (reversebox nicht installiert, kein Abgleich)
+MOHF Viewer  |  G=Geo  A=ART.cpt  M=MSH/MPK  X=XSH  R=Reset  T=Top  F=Front  ESC=Quit
+  Bullethole.xsh: fmt=125 64x64 OK
+  Level-Radius: 0.7 units
+  1 GL-Texturen hochgeladen
+  crate.msh: 24v
+  Level-Radius: 0.9 units
+  1 GL-Texturen hochgeladen
+  1 Texturen geladen
+  Gesamt: 24v 12t
+  9mm.msh: 14v
+  Level-Radius: 0.0 units
+  2 GL-Texturen hochgeladen
+  2 Texturen geladen
+  Gesamt: 14v 12t
+
+=== 2026-12-04 10:14:56 ===
+HINWEIS: src/EA_Image nicht gefunden — PAL8-Paletten werden nativ gelesen (kein EA-GM-Fallback)
+Morton: numpy-Decoder (reversebox nicht installiert, kein Abgleich)
+MOHF Viewer  |  G=Geo  A=ART.cpt  M=MSH/MPK  X=XSH  R=Reset  T=Top  F=Front  ESC=Quit
+Lade Texturen aus 1_1_ART.cpt...
+  ART.cpt: 184 SHPX, 172 dekodiert
+  172 GL-Texturen hochgeladen
+Lade 1 CPTs...
+  Baue Mapping...
+
+=== 2026-12-04 10:16:09 ===
+HINWEIS: src/EA_Image nicht gefunden — PAL8-Paletten werden nativ gelesen (kein EA-GM-Fallback)
+Morton: numpy-Decoder (reversebox nicht installiert, kein Abgleich)
+MOHF Viewer  |  G=Geo  A=ART.cpt  M=MSH/MPK  X=XSH  R=Reset  T=Top  F=Front  ESC=Quit
+Lade 1 CPTs...
+  1_1_ART_c0.cpt: 30568v 1407descs
+  Gesamt: 30568v 17189t
+  Level-Radius: 108.2 units
+Lade 1 CPTs...
+  1_1_ART_c1.cpt: 29265v 1235descs
+  Gesamt: 29265v 16128t
+  Level-Radius: 101.6 units
+
+=== 2026-12-04 10:18:25 ===
+HINWEIS: src/EA_Image nicht gefunden — PAL8-Paletten werden nativ gelesen (kein EA-GM-Fallback)
+Morton: numpy-Decoder (reversebox nicht installiert, kein Abgleich)
+MOHF Viewer  |  G=Geo  A=ART.cpt  M=MSH/MPK  X=XSH  R=Reset  T=Top  F=Front  ESC=Quit
+  mg42gun.msh: 1013v
+  Level-Radius: 0.7 units
+  5 GL-Texturen hochgeladen
+  5 Texturen geladen
+  Gesamt: 1013v 463t
+
+=== 2026-12-04 10:21:35 ===
+HINWEIS: src/EA_Image nicht gefunden — PAL8-Paletten werden nativ gelesen (kein EA-GM-Fallback)
+Morton: numpy-Decoder (reversebox nicht installiert, kein Abgleich)
+MOHF Viewer  |  G=Geo  A=ART.cpt  M=MSH/MPK  X=XSH  R=Reset  T=Top  F=Front  ESC=Quit
