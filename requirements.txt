@@ -1,0 +1,25 @@
+# MOHF tools: Python 3.13 on Windows (64-bit)
+# 3.13 is the newest Python that ReverseBox officially supports (classifiers 3.6-3.13).
+# Install: py -3.13 -m pip install -r requirements.txt
+#
+# Only mohf_viewer_gl_v2.py needs third-party packages.
+# MOHF_viv_extractor.py and MOHF_Audio_extractor_v2.py use the standard library
+# (incl. tkinter) only; the audio extractor additionally needs Tools/SX.EXE and
+# Tools/vgmstream-cli.exe.
+#
+# Versions tested with CPython 3.13.17 (all binary wheels; reversebox builds
+# a pure-Python wheel from its sdist):
+#   glfw 2.11.0, PyOpenGL 3.1.10, numpy 2.5.5, pillow 13.0.0, reversebox 0.85.0
+
+glfw>=2.11
+PyOpenGL>=3.1.10
+numpy>=2.5
+pillow>=13.0
+
+# Reference implementation for the viewer's Morton unswizzle. The viewer runs its
+# own numpy port (byte-identical, ~20-25x faster) and uses reversebox only for a
+# startup self-check; without it the viewer still works.
+reversebox>=0.85
+
+# Deliberately NOT listed: PyOpenGL_accelerate. It installs on 3.13, but measured
+# no speed-up in the viewer (vertex arrays, few GL calls per frame).

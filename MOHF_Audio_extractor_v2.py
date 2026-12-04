@@ -5,7 +5,7 @@ Medal of Honor: Frontline — Xbox & PS2
 Benötigt: SX.EXE (EA Sound eXchange v3.01.01) + vgmstream-cli.exe
 """
 
-import os, struct, shutil, subprocess, threading, tempfile
+import os, struct, shutil, subprocess, threading, tempfile, locale
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
@@ -20,6 +20,12 @@ FG   = '#eaeaea'
 DIM  = '#8892a0'
 GRN  = '#4ade80'
 MONO = ('Consolas', 9)
+
+# SX/vgmstream print paths in the ANSI codepage. Decode with exactly that
+# (locale.getencoding() ignores UTF-8 mode, so this holds on 3.13 and on 3.15+,
+# where UTF-8 mode is the default) and never fail on stray bytes, otherwise a
+# path with an umlaut can leave stdout as None.
+TEXT_OUT = dict(text=True, encoding=locale.getencoding(), errors='replace')
 
 # ── Hilfsfunktionen ───────────────────────────────────────────────────────────
 
@@ -71,7 +77,7 @@ def run_sx(sx_exe, input_path, output_dir, log):
     before = set(os.listdir(output_dir))
     try:
         r = subprocess.run([sx_exe, '-wave', '-onetomany', fname],
-                           capture_output=True, text=True, timeout=120, cwd=output_dir)
+                           capture_output=True, **TEXT_OUT, timeout=120, cwd=output_dir)
     except Exception as e:
         log(f"    SX FEHLER: {e}")
         if copied:
@@ -111,7 +117,7 @@ def run_vgmstream(vgm_exe, input_path, output_dir, log):
     fname = os.path.basename(input_path)
     base  = os.path.splitext(fname)[0]
     r = subprocess.run([vgm_exe, '-m', input_path],
-                       capture_output=True, text=True, timeout=30)
+                       capture_output=True, **TEXT_OUT, timeout=30)
     num = 1
     for line in r.stdout.splitlines():
         if 'stream count:' in line:
@@ -230,7 +236,7 @@ def run_vgmstream_mpf(vgm_exe, mpf_path, mus_path, output_dir, log):
         except Exception:
             shutil.copy2(mus_path, tmp_mus)
         r = subprocess.run([vgm_exe, '-m', tmp_mpf],
-                           capture_output=True, text=True, timeout=30)
+                           capture_output=True, **TEXT_OUT, timeout=30)
         num = 1
         for line in r.stdout.splitlines():
             if 'stream count:' in line:

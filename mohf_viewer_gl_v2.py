@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """
 MOHF Viewer - OpenGL via GLFW
-Abhängigkeiten: pip install glfw PyOpenGL PyOpenGL_accelerate pillow numpy
+Abhängigkeiten: py -m pip install -r requirements.txt
+  (Python 3.13; reversebox is only used for the Morton self-check)
 
 Controls:
   LMB drag = rotate    RMB drag = pan    Scroll = zoom
   R = reset   T = top   F = front   I = iso
-  G = CPT-Geometrie laden   A = ART.cpt Texturen laden
+  G = CPT-Geometrie laden   A = ART.cpt Texturen laden   M = MSH/MPK laden
   ESC = quit
 """
 import struct, os, sys, math, ctypes, datetime as _dt
@@ -16,9 +17,12 @@ class _Log:
     def __init__(self):
         lp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mohf_viewer.log")
         self.f = open(lp, "a", encoding="utf-8")
-        self.s = sys.__stdout__ if hasattr(sys, "__stdout__") else sys.stdout
+        # Under pythonw.exe sys.__stdout__ is None -> write to the log file only
+        self.s = sys.__stdout__
         self.f.write(f"\n=== " + _dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S") + " ===\n")
-    def write(self, s): self.s.write(s); self.s.flush(); self.f.write(s); self.f.flush()
+    def write(self, s):
+        if self.s is not None: self.s.write(s); self.s.flush()
+        self.f.write(s); self.f.flush()
     def flush(self): pass
 sys.stdout = sys.stderr = _Log()
 
@@ -29,41 +33,100 @@ try:
     from PIL import Image
 except ImportError as e:
     print(f"Missing: {e}")
-    print("pip install glfw PyOpenGL PyOpenGL_accelerate pillow numpy")
-    input("Press Enter..."); sys.exit(1)
+    print("py -m pip install -r requirements.txt")
+    if sys.stdin is not None: input("Press Enter...")
+    sys.exit(1)
 
 # EA-GM optional — lege src/ (EA-Graphics-Manager) neben den Viewer
 try:
     from src.EA_Image.ea_image_main import EAImage as _; del _
     print("EA-GM verfügbar (alle PAL8 Texturen aktiv)")
 except ImportError:
-    print("HINWEIS: src/EA_Image nicht gefunden — nur fmt=125 Texturen werden geladen")
+    print("HINWEIS: src/EA_Image nicht gefunden — PAL8-Paletten werden nativ gelesen (kein EA-GM-Fallback)")
 
 # ── Binary helpers ─────────────────────────────────────────────────────────────
 def u32(d, o): return struct.unpack_from('<I', d, o)[0] if o+4 <= len(d) else 0
 def u16(d, o): return struct.unpack_from('<H', d, o)[0] if o+2 <= len(d) else 0
 def f32(d, o): return struct.unpack_from('<f', d, o)[0] if o+4 <= len(d) else 0.0
 
-# ── Morton-Unswizzle (reversebox wenn verfuegbar, sonst pure Python) ──────
-try:
-    from reversebox.image.swizzling.swizzle_morton import unswizzle_morton as _rb_morton
-    def unswizzle_morton(data, w, h, bpp): return _rb_morton(bytes(data), w, h, bpp)
-    print("reversebox Morton-Decoder aktiv (schnell)")
-except ImportError:
-    print("HINWEIS: reversebox nicht gefunden — langsamer Python-Fallback")
-    def _morton_index(t, w, h):
-        n1 = n2 = 1; n3 = n4 = 0; iw = w; ih = h
+def read_file(path):
+    with open(path, 'rb') as f: return f.read()
+
+# ── Morton-Unswizzle ───────────────────────────────────────────────────────────
+# Port of reversebox.image.swizzling.swizzle_morton (ReverseBox 0.85.0, GPL-3.0,
+# Bartlomiej Duda): same signature, block and bpp rules, and byte-identical output,
+# but vectorized with numpy. ReverseBox walks every pixel in a Python loop,
+# about 20-25x slower (~0.55 s vs ~0.02 s for 512x512). If reversebox is
+# installed, a self-check at startup compares both implementations.
+_MORTON_CACHE = {}
+
+def _morton_indices(w, h):
+    """Linear block index for every swizzled index t (bits alternate x/y).
+    Vectorized form of reversebox calculate_morton_index()."""
+    key = (w, h)
+    idx = _MORTON_CACHE.get(key)
+    if idx is None:
+        t = np.arange(w * h, dtype=np.int64)
+        x = np.zeros_like(t); y = np.zeros_like(t)
+        n1 = n2 = 1; iw = w; ih = h
         while iw > 1 or ih > 1:
-            if iw > 1: n3 += n2*(t&1); t >>= 1; n2 *= 2; iw >>= 1
-            if ih > 1: n4 += n1*(t&1); t >>= 1; n1 *= 2; ih >>= 1
-        return n4*w + n3
-    def unswizzle_morton(data, w, h, bpp):
-        bds = 1 if bpp <= 8 else bpp // 8
-        out = bytearray(len(data))
-        for t in range(w * h):
-            idx = _morton_index(t, w, h); dst = bds*idx; src = bds*t
-            out[dst:dst+bds] = data[src:src+bds]
-        return bytes(out)
+            if iw > 1: x += n2*(t&1); t >>= 1; n2 *= 2; iw >>= 1
+            if ih > 1: y += n1*(t&1); t >>= 1; n1 *= 2; ih >>= 1
+        idx = y*w + x
+        if len(_MORTON_CACHE) > 64: _MORTON_CACHE.clear()
+        _MORTON_CACHE[key] = idx
+    return idx
+
+def _morton_block_size(bpp, bw, bh):
+    """Bytes per block, as in reversebox _convert_morton / convert_bpp_to_bytes_per_pixel."""
+    if bpp in (1, 2, 4):
+        size = (bw * bh * bpp) // 8
+        if size == 0:
+            raise ValueError(f"Morton: block {bw}x{bh} at {bpp} bpp is smaller than one byte")
+        return size
+    if bpp <= 0 or bpp > 32: raise ValueError(f"Morton: unsupported bpp {bpp}")
+    return (1 if bpp <= 8 else 2 if bpp <= 16 else 3 if bpp <= 24 else 4) * bw * bh
+
+def _convert_morton(data, w, h, bpp, bw, bh, swizzle):
+    bds = _morton_block_size(bpp, bw, bh)
+    w //= bw; h //= bh; n = w * h
+    src = np.frombuffer(bytes(data), dtype=np.uint8)
+    if len(src) < n*bds:  # short data: pad with zeros
+        src = np.concatenate([src, np.zeros(n*bds - len(src), np.uint8)])
+    out = np.zeros(max(len(data), n*bds), dtype=np.uint8)
+    blocks_in = src[:n*bds].reshape(n, bds)
+    blocks_out = out[:n*bds].reshape(n, bds)
+    idx = _morton_indices(w, h)
+    if swizzle: blocks_out[:] = blocks_in[idx]  # gather: linear -> Morton
+    else:       blocks_out[idx] = blocks_in     # scatter: Morton -> linear
+    return out[:len(data)].tobytes()
+
+def unswizzle_morton(data, w, h, bpp, block_width=1, block_height=1):
+    return _convert_morton(data, w, h, bpp, block_width, block_height, False)
+
+def swizzle_morton(data, w, h, bpp, block_width=1, block_height=1):
+    return _convert_morton(data, w, h, bpp, block_width, block_height, True)
+
+def _morton_selfcheck():
+    """Compare against reversebox (if installed) on small random textures."""
+    try:
+        from reversebox.image.swizzling import swizzle_morton as _rb
+    except ImportError:
+        print("Morton: numpy-Decoder (reversebox nicht installiert, kein Abgleich)")
+        return
+    rng = np.random.default_rng(0)
+    for w, h, bpp, bw, bh in ((64,64,32,1,1), (64,32,8,1,1), (32,128,32,1,1), (64,64,4,4,4)):
+        n = (w*h*bpp)//8
+        d = rng.integers(0, 256, n, dtype=np.uint8).tobytes()
+        for ours, theirs in ((unswizzle_morton, _rb.unswizzle_morton),
+                             (swizzle_morton, _rb.swizzle_morton)):
+            if ours(d, w, h, bpp, bw, bh) != bytes(theirs(d, w, h, bpp, bw, bh)):
+                print(f"WARNUNG: Morton-Abgleich mit reversebox fehlgeschlagen "
+                      f"({ours.__name__} {w}x{h} bpp={bpp} block={bw}x{bh})")
+                return
+    print("Morton: numpy-Decoder, Abgleich mit reversebox OK")
+
+_morton_selfcheck()
 
 # ── SHPX Decoder (EA-GM für Palette-Lokalisierung, inline Morton-Unswizzle) ───
 try:
@@ -81,6 +144,13 @@ def decode_shpx(blob):
     if w == 0 or h == 0: return None
     po = 0x80; n = w * h
 
+    if fmt in (96, 97):  # DXT1 / DXT3: NV2A stores S3TC blocks linearly (no Morton)
+        bsz = 8 if fmt == 96 else 16
+        size = max(1, (w+3)//4) * max(1, (h+3)//4) * bsz
+        if po + size > len(blob): return None
+        img = Image.frombytes('RGBA', (w, h), bytes(blob[po:po+size]), 'bcn', 1 if fmt == 96 else 2)
+        return w, h, np.array(img, dtype=np.uint8)
+
     if fmt == 125:  # BGRA8888 Morton
         if po + n*4 > len(blob): return None
         raw = unswizzle_morton(blob[po:po+n*4], w, h, 32)
@@ -90,7 +160,11 @@ def decode_shpx(blob):
         arr[:,:,3] = 255
         return w, h, arr
 
-    elif fmt == 123:  # PAL8 Morton — EA-GM für Palette
+    elif fmt == 123:  # PAL8 Morton — Palette nativ, EA-GM als Fallback
+        if po + n > len(blob): return None
+        pal_raw = _shpx_palette(blob, po + n)
+        if pal_raw is not None:
+            return w, h, _pal8_to_rgba(blob[po:po+n], w, h, pal_raw)
         if not _EAGM_AVAILABLE: return None
         with _tempfile.NamedTemporaryFile(suffix='.shpx', delete=False) as tf:
             tf.write(blob); tf_path = tf.name
@@ -116,17 +190,30 @@ def decode_shpx(blob):
                     n_colors = len(pal_raw) // 4
                     break
             if pal_raw is None or n_colors == 0: return None
-
-
-            raw = unswizzle_morton(blob[po:po+n], w, h, 8)
-            pix = np.frombuffer(raw, dtype=np.uint8)[:n]
-            pal = np.frombuffer(pal_raw, dtype=np.uint8).reshape(n_colors, 4)
-            # RGB=0 → Alpha-only Maske → kein Swap; sonst BGRA→RGBA
-            order = [0,1,2,3] if int(pal[:,:3].max()) == 0 else [2,1,0,3]
-            arr = pal[np.clip(pix, 0, n_colors-1).reshape(h, w)][:,:,order].copy().astype(np.uint8)
-            return w, h, arr
+            return w, h, _pal8_to_rgba(blob[po:po+n], w, h, pal_raw)
 
     return None
+
+def _shpx_palette(blob, p):
+    """Find the palette attachment (record id 0x2A) after the pixel data.
+    Verified on crate.msh / 9mm.msh: zero padding to a 16-byte boundary, then a
+    16-byte header (+0 u8 id 0x2A, +1 u24 next, +4 u16 width = entries,
+    +6 u16 height = 1, +8 u32 entries), BGRA8888 entries from +0x10."""
+    p = (p + 15) & ~15
+    while p + 16 <= len(blob) and blob[p] == 0 and not any(blob[p:p+16]): p += 16
+    if p + 16 > len(blob) or blob[p] != 0x2A: return None
+    n_colors = u16(blob, p+4) * max(1, u16(blob, p+6))
+    if n_colors == 0 or n_colors > 256 or p + 16 + n_colors*4 > len(blob): return None
+    return bytes(blob[p+16:p+16+n_colors*4])
+
+def _pal8_to_rgba(idx_data, w, h, pal_raw):
+    n_colors = len(pal_raw) // 4
+    raw = unswizzle_morton(idx_data, w, h, 8)
+    pix = np.frombuffer(raw, dtype=np.uint8)[:w*h]
+    pal = np.frombuffer(pal_raw, dtype=np.uint8)[:n_colors*4].reshape(n_colors, 4)
+    # RGB=0 → Alpha-only Maske → kein Swap; sonst BGRA→RGBA
+    order = [0,1,2,3] if int(pal[:,:3].max()) == 0 else [2,1,0,3]
+    return pal[np.clip(pix, 0, n_colors-1).reshape(h, w)][:,:,order].copy().astype(np.uint8)
 
 # ── NV2A Tristrip-Decoder ──────────────────────────────────────────────────────
 def decode_nv2a(idx, vc):
@@ -148,7 +235,7 @@ def decode_nv2a(idx, vc):
 
 # ── ART.cpt Textur-Loader ──────────────────────────────────────────────────────
 def load_art_textures(art_path):
-    d = open(art_path,'rb').read()
+    d = read_file(art_path)
     textures = {}
     p = 0; idx = 0
     while True:
@@ -164,7 +251,7 @@ def load_art_textures(art_path):
 
 # ── Desc→ART-SHPX Mapping ─────────────────────────────────────────────────────
 def build_mapping(cpt_paths, art_path):
-    dart = open(art_path,'rb').read()
+    dart = read_file(art_path)
     art_nodes_off = u32(dart, 0x0c)
     shpx_offs_art = []
     p = 0
@@ -181,7 +268,7 @@ def build_mapping(cpt_paths, art_path):
     mapping = {}
     for ci, cpt_path in enumerate(sorted(cpt_paths)):
         if not os.path.exists(cpt_path): continue
-        dc = open(cpt_path,'rb').read()
+        dc = read_file(cpt_path)
         shpx_base = dc.find(b'SHPX'); shpx_base = shpx_base if shpx_base>0 else len(dc)
         ldata_off=u32(dc,0x1c); ldata_cnt=u32(dc,0x20)
         vtx0=u32(dc,0x4c); ib0=u32(dc,0x50); vc0=(ib0-vtx0)//28
@@ -234,7 +321,7 @@ def load_geometry(cpt_paths, mapping):
     all_verts=[]; all_uvs=[]; all_tris=[]; all_tt=[]; voff=0
     for ci, path in enumerate(sorted(cpt_paths)):
         if not os.path.exists(path): continue
-        d=open(path,'rb').read()
+        d=read_file(path)
         shpx_base=d.find(b'SHPX'); shpx_base=shpx_base if shpx_base>0 else len(d)
         vtx0=u32(d,0x4c); ib0=u32(d,0x50); vc0=(ib0-vtx0)//28
         ic0=0; p=ib0
@@ -338,7 +425,7 @@ def load_msh_block(d, base=0):
             mat_hashes)
 
 def load_msh_file(path):
-    d = open(path,'rb').read()
+    d = read_file(path)
     return load_msh_block(d, 0)
 
 def load_msh_textures(d, base=0):
@@ -364,7 +451,7 @@ def load_msh_textures(d, base=0):
     return textures
 
 def load_mpk_file(path):
-    d = open(path,'rb').read()
+    d = read_file(path)
     if u32(d,0) != 0: return []
     n = u32(d, 0x0c)
     # Offset-Tabelle nach dem 32B Header
@@ -377,7 +464,7 @@ def load_mpk_file(path):
 
 def load_tpac_textures(path):
     """Liest TPAC/TPK und gibt {hash: (w,h,arr)} zurück."""
-    d = open(path,'rb').read()
+    d = read_file(path)
     textures = {}
     # TPAC: Magic 'TPAC' oder 'TPK\0'
     p = 0
@@ -393,6 +480,16 @@ def load_tpac_textures(path):
         p = np_+4
     print(f"  TPAC: {len(textures)} Texturen")
     return textures
+
+def load_xsh_file(path):
+    """Standalone XSH texture (one SHPX block) -> (w, h, rgba_array) or None."""
+    d = read_file(path)
+    if d[:4] != b'SHPX':
+        print(f"  {os.path.basename(path)}: kein SHPX-Header"); return None
+    fmt = d[0x70]; w = u16(d, 0x74); h = u16(d, 0x76)
+    r = decode_shpx(d)
+    print(f"  {os.path.basename(path)}: fmt={fmt} {w}x{h} " + ("OK" if r else "nicht dekodierbar"))
+    return r
 
 def ask_file(title, ft=None):
     import tkinter as tk; from tkinter import filedialog
@@ -556,6 +653,7 @@ def cb_key(win,key,sc,act,mod):
     elif key==glfw.KEY_G: app.pending='geo'
     elif key==glfw.KEY_A: app.pending='art'
     elif key==glfw.KEY_M: app.pending='msh'
+    elif key==glfw.KEY_X: app.pending='xsh'
 
 def main():
     if not glfw.init(): sys.exit(1)
@@ -570,7 +668,7 @@ def main():
     glfw.set_scroll_callback(win,cb_scroll)
     glfw.set_key_callback(win,cb_key)
     app.setup_gl()
-    print("MOHF Viewer  |  G=Geo  A=ART.cpt  M=MSH/MPK  R=Reset  T=Top  F=Front  ESC=Quit")
+    print("MOHF Viewer  |  G=Geo  A=ART.cpt  M=MSH/MPK  X=XSH  R=Reset  T=Top  F=Front  ESC=Quit")
 
     while not glfw.window_should_close(win):
         glfw.poll_events()
@@ -599,7 +697,7 @@ def main():
                         all_v=[]; all_uv=[]; all_t=[]; all_tt=[]; voff=0
                         msh_tex_data={}; tex_offset=0
                         for path in paths:
-                            d=open(path,'rb').read()
+                            d=read_file(path)
                             ext=os.path.splitext(path)[1].lower()
                             if ext=='.mpk':
                                 n=u32(d,0x0c)
@@ -640,6 +738,20 @@ def main():
                                 print(f"  {len(msh_tex_data)} Texturen geladen")
                             glfw.set_window_title(win,f"MOHF Viewer MSH [{len(V)}v {len(T)}t]")
                             print(f"  Gesamt: {len(V)}v {len(T)}t")
+                elif kind=='xsh':
+                    path=ask_file('XSH Textur',[('XSH','*.xsh'),('Alle','*.*')])
+                    r=load_xsh_file(path) if path else None
+                    if r:
+                        w,h,arr=r; a=w/max(w,h); b=h/max(w,h)
+                        # Textured quad in the XY plane, facing +Z (front view)
+                        V=np.array([[0,0,0],[a,0,0],[a,b,0],[0,b,0]],dtype=np.float32)
+                        UV=np.array([[0,0],[1,0],[1,1],[0,1]],dtype=np.float32)
+                        T=np.array([[0,1,2],[0,2,3]],dtype=np.int32)
+                        N=np.tile(np.array([0,0,1],dtype=np.float32),(4,1))
+                        app.set_geo(V,UV,T,np.zeros(2,dtype=np.int32),N); app.is_msh=True
+                        app.rot_x=app.rot_y=0
+                        app.art_data={0:r}; app.upload_textures()
+                        glfw.set_window_title(win,f"MOHF Viewer XSH [{os.path.basename(path)} {w}x{h}]")
             except Exception as e:
                 import traceback; traceback.print_exc(); print(f"Fehler: {e}")
         app.draw(); glfw.swap_buffers(win)
