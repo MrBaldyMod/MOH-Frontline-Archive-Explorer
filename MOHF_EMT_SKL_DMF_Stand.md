@@ -1,13 +1,13 @@
-# MOHF Frontline (Xbox) — Format-Stand EMT / SKL / DMF
-## Konsolidierter Bearbeitungsstand (Archiv)
+# MOHF Frontline (Xbox) — Format status EMT / SKL / DMF
+## Consolidated working status (archive)
 
-Animationspipeline, vier Ebenen, alle nötig:
-- **SKL** — geteilte benannte Bone-Hierarchie (zuerst geladen).
-- **DMF** — geskinntes Mesh mit Bone-Weights (mit SKL geladen).
-- **EMT** — level-spezifischer, gebackener Animations-Container (nach SKL+DMF).
-- **MVD** — getrennt: Kamera-/Fahrzeug-/Objektpfade, Float3-Pos + Quaternion-Keyframes, kein Skelett.
+Animation pipeline, four layers, all required:
+- **SKL** — shared, named bone hierarchy (loaded first).
+- **DMF** — skinned mesh with bone weights (loaded with SKL).
+- **EMT** — level-specific, baked animation container (after SKL+DMF).
+- **MVD** — separate: camera/vehicle/object paths, Float3 pos + quaternion keyframes, no skeleton.
 
-Ladeorder (LFC): `CBS/SIN → MSH/DMF/SKL → BPD+PSP → … → AEM → Audio`.
+Load order (LFC): `CBS/SIN → MSH/DMF/SKL → BPD+PSP → … → AEM → Audio`.
 
 ---
 
@@ -22,97 +22,97 @@ Header (32B):
 Section A Prolog (0x20 … OffC):
   158 variable Records: type(u16) + size(u16) + payload
     type2 (32B): X/Y/Z (fixedpoint /65536) + float Y + sin/cos heading  = WorldPos
-    type9 (36B): AI/LOD-Config
+    type9 (36B): AI/LOD config
     type5/11 (12B): misc/aux
 
 Section C (OffC):
   LevelLoopFrames(u32) + EntityOffsets(u32[EntityCount+1])
   EntityDataBase = OffC + 4 + (EntityCount+1)*4
   Entity[i] @ EntityDataBase + EntityOffsets[i]:
-    RuntimePtr(u32) + int16[3][BoneCount] SNORM16 Bone-Quaternionen
+    RuntimePtr(u32) + int16[3][BoneCount] SNORM16 bone quaternions
     BoneCount = (EntityOffsets[i+1] - EntityOffsets[i] - 4) / 6
-    EMT bone[N]  →  SKL BoneNames[N]   (1:1, anonymer Index → Name)
+    EMT bone[N]  →  SKL BoneNames[N]   (1:1, anonymous index → name)
 
 Section B (OffB):
   SkelCount(u32) + BRecordPtrs(u32[SkelCount])
   B-record @ BRecordPtrs[i]:  [+0] RuntimeID(u32)   [+4] LEKSPtr(u32 abs)
-  LEKS-Block @ LEKSPtr:
+  LEKS block @ LEKSPtr:
     Tag='LEKS' (0x534B454C)  BoneDataPtr(u32)  NextLEKSPtr(u32)  BoneCount(u32)  Pad(u32)
   BoneData @ BoneDataPtr:  count(u16) + int16[3][count] SNORM16
 
-B-Extra (BRecordPtrs-Ende … OffA):  N × 12B: EntityRef(u32)+TickRef(u32)+Config(u32)
+B-Extra (end of BRecordPtrs … OffA):  N × 12B: EntityRef(u32)+TickRef(u32)+Config(u32)
 
-Section A Table (OffA):  Count(u32) + Count × 20B Einträge
+Section A Table (OffA):  Count(u32) + Count × 20B entries
 ```
 
-**Verifiziert:** Header, Section A/B/C-Layout, Entity-BoneCount-Formel, LEKS-Tag/Struktur,
-BoneData-Layout. In Level 1_1: 1033 LEKS-Blöcke (= 1033 Animations-Frames),
-~1198 LEKS-Records gesamt, 1446 animierte Entities.
-**LEKS-Quants:** 55 Bones × 6 B = `int16[3]` SNORM16 (/32767) pro Bone.
-**Unverifiziert:** `flags >> 1` als Anim-Namen-Index (Annahme).
+**Verified:** header, section A/B/C layout, entity BoneCount formula, LEKS tag/structure,
+BoneData layout. In level 1_1: 1033 LEKS blocks (= 1033 animation frames),
+~1198 LEKS records in total, 1446 animated entities.
+**LEKS quants:** 55 bones × 6 B = `int16[3]` SNORM16 (/32767) per bone.
+**Unverified:** `flags >> 1` as an animation name index (assumption).
 
 ---
 
 ## SKL — Skeleton  (`mof_skl.bt`)
 
 ```
-Bind-Pose-Tabelle: stride = 32 Byte
-  28 reale Einträge = Bones 0–27 (rechte Seite + Torso): echte T + Q
-  Bones 28–54 (linke Seite + Beine): T = (0,0,0), Q = identity   <-- Problemquelle
-Node-Struct TypeWord: bits[23:16] = Index in die Bind-Pose-Tabelle (bp_idx)
-Sekundärer i16-Block @ 0x052C … 0x0666: stride 6, SNORM16 (/32767), für Bones 28–54
-55 Bones gesamt; Namen: spine1, uparm_R, handR, … (FK-Hierarchie parent/child)
+Bind-pose table: stride = 32 bytes
+  28 real entries = bones 0–27 (right side + torso): real T + Q
+  Bones 28–54 (left side + legs): T = (0,0,0), Q = identity   <-- source of the problem
+Node struct TypeWord: bits[23:16] = index into the bind-pose table (bp_idx)
+Secondary i16 block @ 0x052C … 0x0666: stride 6, SNORM16 (/32767), for bones 28–54
+55 bones in total; names: spine1, uparm_R, handR, … (FK hierarchy parent/child)
 ```
 
-**Verifiziert:** stride 32, 28 reale Einträge, TypeWord-bp_idx-Mapping für Bones 0–27.
-**Unresolved (Kernproblem):** der i16-Block @0x052C ist **nicht eindeutig** Translationen
-oder Quaternionen. Die Bein-Bones haben in der SKL `bone_T = 0`, daher kollabiert die
-FK-Kette die Beine auf die Hüftposition. Die vollständigen Bein-Translationen liegen an
-einer noch nicht korrekt identifizierten Stelle.
-→ **Bind-Pose-Translation der Beine: aus den zugänglichen Spieldateien als unlösbar abgelegt.**
+**Verified:** stride 32, 28 real entries, TypeWord bp_idx mapping for bones 0–27.
+**Unresolved (core problem):** the i16 block @0x052C is **not clearly** translations
+or quaternions. The leg bones have `bone_T = 0` in the SKL, so the FK chain collapses
+the legs onto the hip position. The complete leg translations are stored somewhere
+that has not been correctly identified yet.
+→ **Bind-pose translation of the legs: shelved as unsolvable from the accessible game files.**
 
-PS1-Vorgänger zum Vergleich (`RenderObjectRecursivelyApplyHierachyData`, RenderObject.c):
+PS1 predecessor for comparison (`RenderObjectRecursivelyApplyHierachyData`, RenderObject.c):
 `LocalTransformMatrix = translate(parent_matrix * bone_T) * rotate(Q)`,
-Child1 erbt Local-, Child2 Parent-Matrix — auf Xbox-SKL angewandt scheitert es trotzdem,
-weil `bone_T = 0` für Beine.
+Child1 inherits the local matrix, Child2 the parent matrix — applied to the Xbox SKL it still
+fails, because `bone_T = 0` for the legs.
 
 ---
 
 ## DMF — Skinned Mesh  (`mof_dmf.bt`)
 
-- Geskinntes Character-Mesh mit Bone-Weights; beschreibt, welche Vertices an welchem Bone hängen.
-- Mehrere DMF-Varianten teilen ein SKL (z. B. `BM01.dmf … BM37.dmf` → `Soldier.skl`).
-- **Verifiziert:** Vertex-, UV- und Strip-Decode.
-- Vertex-Stride-Befund (verwandtes LithTech/Xbox-Schema): 28 B = Pos(12) + BoneIndex(4) + Normal(12).
+- Skinned character mesh with bone weights; describes which vertices are attached to which bone.
+- Several DMF variants share one SKL (e.g. `BM01.dmf … BM37.dmf` → `Soldier.skl`).
+- **Verified:** vertex, UV and strip decode.
+- Vertex stride finding (related LithTech/Xbox scheme): 28 B = Pos(12) + BoneIndex(4) + Normal(12).
 
 ---
 
-## Skinning-Theorie (Stand)
+## Skinning theory (status)
 
-- NV2A (Xbox) macht Quaternion-Skinning in Hardware: Verts sind **nicht** in T-Pose, sondern
-  in **Bone-Local-Space** (nach inv_bind) gespeichert.
-- Rendering braucht zwingend Quaternionen:
-  `v_world = animate_Q · inv_bind_Q · v_bindpose`  bzw.  `v_world = bind_Q · v_local + bind_T`.
-- Bein-Bones haben korrupte/Null-Bind-Pose-Q in der SKL → **LEKS-Q aus der EMT** als
-  Rendering-Pose nutzen (vollständige Q für alle 55 Bones), keine T-Pose-Rekonstruktion.
-
----
-
-## TPK — Texturen (Kontext)
-
-28 Texturen, vollständig verifiziert. GR5 hat rosa Chroma-Key-Hintergrund (erwartet).
-BT02 = korrekte Body-Textur für BM33.
+- NV2A (Xbox) does quaternion skinning in hardware: verts are **not** stored in T-pose but
+  in **bone-local space** (after inv_bind).
+- Rendering strictly requires quaternions:
+  `v_world = animate_Q · inv_bind_Q · v_bindpose`  or  `v_world = bind_Q · v_local + bind_T`.
+- Leg bones have corrupt/zero bind-pose Q in the SKL → use the **LEKS Q from the EMT** as the
+  rendering pose (complete Q for all 55 bones), no T-pose reconstruction.
 
 ---
 
-## Stand der Viewer-Arbeit (BM33 + UHM1_1)
+## TPK — Textures (context)
 
-Erkennbarer Soldat-Render erreicht (Arme manuell +0,20 m nach außen) als Baseline.
-Offene Render-Probleme: Schulter-Lücken, gebrochene rechte-Knie-Geometrie, Hände,
-teils falsches UV-Mapping. Grundursache bleibt die SKL-Bind-Pose der Beine (s. o.).
+28 textures, fully verified. GR5 has a pink chroma-key background (expected).
+BT02 = correct body texture for BM33.
 
-## Offene Punkte (Zusammenfassung)
-1. SKL: vollständige Bein-Translationen / Bedeutung des i16-Blocks @0x052C.
-2. EMT: `flags>>1` als Anim-Namen-Index verifizieren.
-3. Bind-Pose-Rekonstruktion der Beine aus Spieldateien — bislang unlösbar
-   (deshalb der RenderDoc-Capture-Ansatz als Plan B für eine *posierte* Figur).
+---
+
+## Status of the viewer work (BM33 + UHM1_1)
+
+Recognizable soldier render achieved (arms manually moved +0.20 m outward) as a baseline.
+Open render problems: shoulder gaps, broken right-knee geometry, hands,
+partly wrong UV mapping. The root cause is still the SKL bind pose of the legs (see above).
+
+## Open items (summary)
+1. SKL: complete leg translations / meaning of the i16 block @0x052C.
+2. EMT: verify `flags>>1` as an animation name index.
+3. Bind-pose reconstruction of the legs from the game files — unsolvable so far
+   (hence the RenderDoc capture approach as plan B for a *posed* figure).

@@ -1,4 +1,4 @@
-Pfad und Name	Grösse KiB
+Path and name	Size KiB
 
 MOHF PS2\
 MOHF PS2\MOH2UK.ELF	2.278,25

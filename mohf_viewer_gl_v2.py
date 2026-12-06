@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """
 MOHF Viewer - OpenGL via GLFW
-Abhängigkeiten: py -m pip install -r requirements.txt
+Dependencies: py -3.13 -m pip install -r requirements.txt
   (Python 3.13; reversebox is only used for the Morton self-check)
 
 Controls:
   LMB drag = rotate    RMB drag = pan    Scroll = zoom
   R = reset   T = top   F = front   I = iso
-  G = CPT-Geometrie laden   A = ART.cpt Texturen laden   M = MSH/MPK laden
+  G = load CPT geometry   A = load ART.cpt textures   M = load MSH/MPK
+  X = load XSH texture (shown on a quad)
   Tab/Shift+Tab = select texture (tinted yellow)
   B/Shift+B = cycle its render mode (auto, opaque, cutout, blend, blend+test, additive)
   Backspace = all textures back to the best guess
@@ -36,11 +37,11 @@ try:
     from PIL import Image
 except ImportError as e:
     print(f"Missing: {e}")
-    print("py -m pip install -r requirements.txt")
+    print("py -3.13 -m pip install -r requirements.txt")
     if sys.stdin is not None: input("Press Enter...")
     sys.exit(1)
 
-# EA-GM optional — lege src/ (EA-Graphics-Manager) neben den Viewer
+# EA-GM optional — put src/ (EA Graphics Manager) next to the viewer
 try:
     from src.EA_Image.ea_image_main import EAImage as _; del _
     print("EA-GM available (all PAL8 textures active)")
@@ -115,7 +116,7 @@ def _morton_selfcheck():
     try:
         from reversebox.image.swizzling import swizzle_morton as _rb
     except ImportError:
-        print("Morton: numpy-Decoder (reversebox not installed)")
+        print("Morton: numpy decoder (reversebox not installed)")
         return
     rng = np.random.default_rng(0)
     for w, h, bpp, bw, bh in ((64,64,32,1,1), (64,32,8,1,1), (32,128,32,1,1), (64,64,4,4,4)):
@@ -124,14 +125,14 @@ def _morton_selfcheck():
         for ours, theirs in ((unswizzle_morton, _rb.unswizzle_morton),
                              (swizzle_morton, _rb.swizzle_morton)):
             if ours(d, w, h, bpp, bw, bh) != bytes(theirs(d, w, h, bpp, bw, bh)):
-                print(f"WARNING: Morton alignment with reversebox failed "
+                print(f"WARNING: Morton cross-check with reversebox failed "
                       f"({ours.__name__} {w}x{h} bpp={bpp} block={bw}x{bh})")
                 return
-    print("Morton: numpy-Decoder, Cross-check with reversebox")
+    print("Morton: numpy decoder, cross-check with reversebox OK")
 
 _morton_selfcheck()
 
-# ── SHPX Decoder (EA-GM für Palette-Lokalisierung, inline Morton-Unswizzle) ───
+# ── SHPX decoder (EA-GM to locate palettes, inline Morton unswizzle) ─────────
 try:
     import tempfile as _tempfile
     from src.EA_Image.ea_image_main import EAImage as _EAImage
@@ -140,7 +141,7 @@ except ImportError:
     _EAGM_AVAILABLE = False
 
 def decode_shpx(blob):
-    """Dekodiert einen SHPX-Blob → (w, h, rgba_array) oder None."""
+    """Decode a SHPX blob → (w, h, rgba_array) or None."""
     if len(blob) < 0x80: return None
     fmt = blob[0x70]
     w = u16(blob, 0x74); h = u16(blob, 0x76)
@@ -164,7 +165,7 @@ def decode_shpx(blob):
         # opaque/cutout/blend from the alpha content (see classify_alpha)
         return w, h, arr
 
-    elif fmt == 123:  # PAL8 Morton — Palette nativ, EA-GM als Fallback
+    elif fmt == 123:  # PAL8 Morton — palette read natively, EA-GM as fallback
         if po + n > len(blob): return None
         pal_raw = _shpx_palette(blob, po + n)
         if pal_raw is not None:
@@ -215,7 +216,7 @@ def _pal8_to_rgba(idx_data, w, h, pal_raw):
     raw = unswizzle_morton(idx_data, w, h, 8)
     pix = np.frombuffer(raw, dtype=np.uint8)[:w*h]
     pal = np.frombuffer(pal_raw, dtype=np.uint8)[:n_colors*4].reshape(n_colors, 4)
-    # RGB=0 → Alpha-only Maske → kein Swap; sonst BGRA→RGBA
+    # RGB=0 → alpha-only mask → no swap; otherwise BGRA→RGBA
     order = [0,1,2,3] if int(pal[:,:3].max()) == 0 else [2,1,0,3]
     return pal[np.clip(pix, 0, n_colors-1).reshape(h, w)][:,:,order].copy().astype(np.uint8)
 
@@ -249,7 +250,7 @@ def decode_nv2a(idx, vc):
             tris.append((a,b,c) if j%2==0 else (a,c,b))
     return tris
 
-# ── ART.cpt Textur-Loader ──────────────────────────────────────────────────────
+# ── ART.cpt texture loader ─────────────────────────────────────────────────────
 def load_art_textures(art_path):
     d = read_file(art_path)
     textures = {}
@@ -323,16 +324,16 @@ def build_mapping(cpt_paths, art_path):
         for di,si in entries:
             if si>=0: last=si
             if last>=0: mapping[(ci,di)]=last
-        # Lücken füllen
+        # Fill gaps
         last=-1
         for di in range(len(descs)):
             v=mapping.get((ci,di),-1)
             if v>=0: last=v
             elif last>=0: mapping[(ci,di)]=last
-        print(f"  c{ci}: {len(descs)}descs {sum(1 for k in mapping if k[0]==ci)}gemappt")
+        print(f"  c{ci}: {len(descs)}descs {sum(1 for k in mapping if k[0]==ci)} mapped")
     return mapping
 
-# ── CPT Geometrie + UV laden ───────────────────────────────────────────────────
+# ── Load CPT geometry + UVs ────────────────────────────────────────────────────
 def load_geometry(cpt_paths, mapping):
     all_verts=[]; all_uvs=[]; all_tris=[]; all_tt=[]; voff=0
     for ci, path in enumerate(sorted(cpt_paths)):
@@ -386,8 +387,8 @@ def load_geometry(cpt_paths, mapping):
 # ── MSH/MPK Loader ────────────────────────────────────────────────────────────
 def load_msh_block(d, base=0):
     """
-    BT-konforme MSH/MPK Implementierung.
-    VtxPtr/IdxPtr sind relativ zu block-start (base).
+    MSH/MPK implementation matching the .bt templates.
+    VtxPtr/IdxPtr are relative to the block start (base).
     """
     if u32(d,base) != 0x0B: return None
     mesh_table_off = u32(d, base+0x18)
@@ -424,7 +425,7 @@ def load_msh_block(d, base=0):
             if a!=b_ and b_!=c and a!=c:
                 if i%2==0: all_tris.append([a+voff, b_+voff, c+voff])
                 else:       all_tris.append([a+voff, c+voff, b_+voff])
-        # tex_idx = mi (Mesh-Index = Material-Index)
+        # tex_idx = mi (mesh index = material index)
         all_tt.extend([mi] * (len(all_tris) - n_before))
         voff += vc
 
@@ -459,7 +460,7 @@ def msh_render_mode(d, mat_abs, arr):
     return 'cutout' if u32(d, mat_abs+0x3c) & 0x80000000 else 'blend'
 
 def load_msh_textures(d, base=0, modes=None):
-    """Lädt embedded SHPX Texturen aus MSH/MPK Block. Gibt {mesh_idx: (w,h,arr)} zurück.
+    """Load embedded SHPX textures from an MSH/MPK block. Returns {mesh_idx: (w,h,arr)}.
     If modes is a dict, mesh_idx -> render mode from the material (msh_render_mode)
     is stored in it."""
     textures = {}
@@ -472,7 +473,7 @@ def load_msh_textures(d, base=0, modes=None):
         mat_abs = base + mat_rel
         pix_ptr_rel = u32(d, mat_abs+0x20)
         if pix_ptr_rel > 0x80:
-            # pix_ptr ist relativ zu base → SHPX header = base + pix_ptr_rel - 0x80
+            # pix_ptr is relative to base → SHPX header = base + pix_ptr_rel - 0x80
             shpx_base = base + pix_ptr_rel - 0x80
             if shpx_base+8 > len(d): continue
             if d[shpx_base:shpx_base+4] != b'SHPX': continue
@@ -494,7 +495,7 @@ def load_mpk_file(path):
     d = read_file(path)
     if u32(d,0) != 0: return []
     n = u32(d, 0x0c)
-    # Offset-Tabelle nach dem 32B Header
+    # Offset table after the 32B header
     offsets = [u32(d, 32+i*4) for i in range(n)]
     results = []
     for off in offsets:
@@ -503,10 +504,10 @@ def load_mpk_file(path):
     return results
 
 def load_tpac_textures(path):
-    """Liest TPAC/TPK und gibt {hash: (w,h,arr)} zurück."""
+    """Read TPAC/TPK and return {hash: (w,h,arr)}."""
     d = read_file(path)
     textures = {}
-    # TPAC: Magic 'TPAC' oder 'TPK\0'
+    # TPAC: magic 'TPAC' or 'TPK\0'
     p = 0
     while True:
         np_ = d.find(b'SHPX', p)
@@ -515,20 +516,20 @@ def load_tpac_textures(path):
         if sz >= 16 and np_+sz <= len(d):
             r = decode_shpx(d[np_:np_+sz])
             if r:
-                # Hash aus Offset als Key
+                # Offset used as the hash key
                 textures[np_] = r
         p = np_+4
-    print(f"  TPAC: {len(textures)} Texturen")
+    print(f"  TPAC: {len(textures)} textures")
     return textures
 
 def load_xsh_file(path):
     """Standalone XSH texture (one SHPX block) -> (w, h, rgba_array) or None."""
     d = read_file(path)
     if d[:4] != b'SHPX':
-        print(f"  {os.path.basename(path)}: kein SHPX-Header"); return None
+        print(f"  {os.path.basename(path)}: no SHPX header"); return None
     fmt = d[0x70]; w = u16(d, 0x74); h = u16(d, 0x76)
     r = decode_shpx(d)
-    print(f"  {os.path.basename(path)}: fmt={fmt} {w}x{h} " + ("OK" if r else "nicht dekodierbar"))
+    print(f"  {os.path.basename(path)}: fmt={fmt} {w}x{h} " + ("OK" if r else "could not decode"))
     return r
 
 def ask_file(title, ft=None):
@@ -630,7 +631,7 @@ class App:
     def set_geo(self,V,UV,T,TT,N):
         self.verts=V; self.uvs=UV; self.tris=T; self.tri_tex=TT; self.normals=N
         self.center=V.mean(axis=0)
-        # Radius = maximale Ausdehnung vom Zentrum in alle Richtungen
+        # Radius = maximum extent from the center in any direction
         self.radius=float(np.linalg.norm(V-self.center,axis=1).max())
         horiz=np.abs(V[:,:2]-self.center[:2]).max()
         self.scale=1.0/max(horiz,1e-6)
@@ -643,7 +644,7 @@ class App:
         if self.verts is None: return
         glViewport(0,0,self.W,self.H)
         glMatrixMode(GL_PROJECTION); glLoadIdentity()
-        # Far-plane = 4× Level-Radius in Welt-Koordinaten / scale, Near = far/10000
+        # Far plane = 4× level radius in world coordinates / scale, near = far/10000
         r = getattr(self,'radius',500.0)
         far  = max(r * self.scale * 4.0 / max(self.zoom,0.001), 20.0)
         near = far / 10000.0
@@ -801,7 +802,7 @@ def main():
                         if app.cpt_paths:
                             print("  Rebuild Mapping..."); _reload_geo()
                 elif kind=='msh':
-                    paths=ask_files('MSH/MPK Files',[('MSH/MPK','*.msh *.mpk'),('Alle','*.*')])
+                    paths=ask_files('MSH/MPK Files',[('MSH/MPK','*.msh *.mpk'),('All','*.*')])
                     if paths:
                         all_v=[]; all_uv=[]; all_t=[]; all_tt=[]; voff=0
                         msh_tex_data={}; msh_modes={}; tex_offset=0
@@ -822,7 +823,7 @@ def main():
                                 all_v.append(V); all_uv.append(UV)
                                 all_t.append(T+voff)
                                 all_tt.extend([ti+tex_offset for ti in TT])
-                                # Texturen laden
+                                # Load textures
                                 modes={}
                                 texs=load_msh_textures(d_,base,modes)
                                 for mi,(w,h,arr) in texs.items():
@@ -843,7 +844,7 @@ def main():
                                 l2=np.linalg.norm(vn,axis=1,keepdims=True); l2[l2==0]=1; vn/=l2
                             app.set_geo(V,UV,T,TT,vn.astype(np.float32))
                             app.is_msh=True
-                            # Texturen hochladen
+                            # Upload textures
                             if msh_tex_data:
                                 app.art_data=msh_tex_data; app.mode_override=msh_modes
                                 app.upload_textures()

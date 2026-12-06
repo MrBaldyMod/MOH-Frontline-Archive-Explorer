@@ -2,22 +2,22 @@
 # Frontline, European Assault, Rising Sun, ...
 # script for QuickBMS http://quickbms.aluigi.org
 #
-# FORMAT (8 Byte Header, Big Endian):
+# FORMAT (8-byte header, big endian):
 #   00  2B  magic       C0 FB
-#   02  2B  header_end  Byte-Offset Ende Headerbereich
-#   04  2B  num_files   Anzahl Eintraege
-#   06  2B  redundant   = header_end >> 8 (wird ignoriert)
+#   02  2B  header_end  byte offset of the end of the header section
+#   04  2B  num_files   number of entries
+#   06  2B  redundant   = header_end >> 8 (ignored)
 #
-# EINTRAG 0:
-#   00  1B  alignment   0x40=64  0x80=128  sonst=64
+# ENTRY 0:
+#   00  1B  alignment   0x40=64  0x80=128  otherwise=64
 #   01  3B  size
-#   04  ..  name (null-terminiert)
-#   Offset = header_end aufgerundet auf alignment
+#   04  ..  name (null-terminated)
+#   Offset = header_end rounded up to alignment
 #
-# EINTRAEGE 1..n:
-#   00  3B  offset      absolut
+# ENTRIES 1..n:
+#   00  3B  offset      absolute
 #   03  3B  size
-#   06  ..  name (null-terminiert)
+#   06  ..  name (null-terminated)
 
 endian big
 idstring "\xc0\xfb"
@@ -26,7 +26,7 @@ get HEADER_END short
 get FILES short
 get REDUNDANT short
 
-# Eintrag 0: alignment-Byte bestimmt Ausrichtung des ersten Datenblocks
+# Entry 0: the alignment byte sets the alignment of the first data block
 get ABYTE byte
 get SIZE long
 math SIZE &= 0x00ffffff
@@ -44,7 +44,7 @@ getpos OFFSET
 
 log NAME OFFSET SIZE
 
-# Eintraege 1..n
+# Entries 1..n
 for i = 1 < FILES
     get OFFSET long
     math OFFSET &= 0x00ffffff

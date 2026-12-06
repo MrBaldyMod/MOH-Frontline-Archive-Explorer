@@ -1,16 +1,16 @@
-PSP ist ein Xbox Runtime-Dump — die Datei wurde direkt aus dem Arbeitsspeicher gespeichert. Die Pointer 0x0040c5d8, 0x0040c071 sind Xbox-Runtime-Adressen (Basis 0x00400000), nicht File-Offsets. Das bedeutet:
-Struktur:
+PSP is an Xbox runtime dump — the file was saved directly from memory. The pointers 0x0040c5d8, 0x0040c071 are Xbox runtime addresses (base 0x00400000), not file offsets. That means:
+Structure:
 
-Header: PBSP_HEADER\x00 (12 B) + 3 Runtime-Pointer + Stack-Adresse
-Ab +0x28: BSP-Node-Array, Stride 16 Bytes pro Node
+Header: PBSP_HEADER\x00 (12 B) + 3 runtime pointers + stack address
+From +0x28: BSP node array, stride 16 bytes per node
 
-float — Split-Plane-Wert (19.9, 69.3, -13.4, 38.7…) — das sind World-Space-Koordinaten
-uint32 — Offset zum nächsten Node (linear aufsteigend: 0x38, 0x48, 0x58…)
-uint32 — Count/Flags
-uint32 — Runtime-Pointer (0 wenn Leaf)
+float — split plane value (19.9, 69.3, -13.4, 38.7…) — these are world-space coordinates
+uint32 — offset to the next node (linear, ascending: 0x38, 0x48, 0x58…)
+uint32 — count/flags
+uint32 — runtime pointer (0 if leaf)
 
 
-Ab ca. Node 8: float=0, dann dichte uint16-Paare — das ist der Index-Buffer (Polygon-Indizes, die aus dem BSP-Baum referenziert werden)
-Letzte Bytes: ff ff = Strip-Restart-Marker — bestätigt uint16 Triangle Strips, identisch zu MSH
+From about node 8 on: float=0, then dense uint16 pairs — this is the index buffer (polygon indices referenced from the BSP tree)
+Last bytes: ff ff = strip restart marker — confirms uint16 triangle strips, identical to MSH
 
-Fazit für die Geo-Frage: PSP enthält den BSP-Baum + Index-Buffer für Kollision/Physics. Die eigentliche Render-Geometrie mit Vertices und UVs steckt im BPD, nicht im PSP. PSP allein reicht nicht — du brauchst BPD für die visuelle Geo.
+Conclusion for the geometry question: PSP contains the BSP tree + index buffer for collision/physics. The actual render geometry with vertices and UVs is in the BPD, not in the PSP. PSP alone is not enough — you need the BPD for the visual geometry.

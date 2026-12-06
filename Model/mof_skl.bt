@@ -9,9 +9,9 @@
 // File Mask: *.skl
 //  ID Bytes:
 //
-//  HINWEIS: Aus Session-Snippets rekonstruiert. Header/Typedefs/Parse-Start
-//  sind 1:1 aus der Session; der Parse-Schluss ist nach dokumentiertem Format
-//  rekonstruiert -> in 010 Editor gegenpruefen (maszgebliche Version: Chat 73fe9bb4).
+//  NOTE: Reconstructed from session snippets. Header/typedefs/start of parse
+//  are 1:1 from the session; the end of the parse is reconstructed from the
+//  documented format -> double-check in 010 Editor (authoritative version: chat 73fe9bb4).
 //
 // -- FORMAT --------------------------------------------------------------------
 //
@@ -28,7 +28,7 @@
 //     [+0x1C] IdxB uint32  (engine-internal animation channel index)
 //     QW = sqrt(max(0, 1 - QX^2 - QY^2 - QZ^2))
 //     safe_float: |T|>10 or NaN -> treat as 0 (runtime pointer residuals)
-//     28 reale Eintraege (Bones 0-27); Bones 28-54: T=(0,0,0), Q=identity.
+//     28 real entries (bones 0-27); bones 28-54: T=(0,0,0), Q=identity.
 //
 //   Bone name table (BoneCount x 20B at NamesOff):
 //     [+0x00] NodePtr  uint32 (abs ptr to node data)
@@ -46,8 +46,8 @@
 //   Attachment section (after bind-pose):
 //     8B pad + AttachCount x 64B matrices + AttachCount x 24B entries
 //
-//   OFFEN: i16-Block @0x052C..0x0666 (stride 6, SNORM16/32767) fuer Bones 28-54,
-//          Bedeutung unklar (nicht eindeutig T oder Q). Bein-Translationen ungeloest.
+//   OPEN: i16 block @0x052C..0x0666 (stride 6, SNORM16/32767) for bones 28-54,
+//         meaning unclear (not clearly T or Q). Leg translations unresolved.
 //------------------------------------------------
 
 LittleEndian();
@@ -113,17 +113,17 @@ uint32 BoneCountPacked;
 uint32 AttachCount;
 uint32 NamesOff        <format=hex>;
 
-// ---- ab hier rekonstruiert (Format dokumentiert, Syntax in 010 pruefen) ----
+// ---- reconstructed from here on (format documented, check syntax in 010) ----
 
-// Bind-Pose-Tabelle
+// Bind-pose table
 FSeek(0x20);
 SKL_BINDPOSE BindPose[boneCount] <optimize=false>;
 
-// Bone-Namen-Tabelle
+// Bone name table
 FSeek(namesOff);
 SKL_BONE_NAME BoneNames[boneCount] <optimize=false>;
 
-// Node-Daten je Bone (ueber NodePtr angesprungen)
+// Node data per bone (reached via NodePtr)
 local int i;
 for (i = 0; i < (int)boneCount; i++) {
     FSeek(BoneNames[i].NodePtr);

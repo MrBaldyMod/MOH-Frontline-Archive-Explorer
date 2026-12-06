@@ -15,10 +15,10 @@ Covers archive formats, audio extraction, and format documentation.
 
 | Tool | Description |
 |------|-------------|
-| `moh_viv_gui.py` | VIV archive viewer and extractor (PS2 + Xbox) |
-| `mohf_extractor_v2.py` | Batch audio extractor — converts all sounds and music to WAV |
+| `MOHF_viv_extractor.py` | VIV archive viewer and extractor (PS2 + Xbox) |
+| `MOHF_Audio_extractor_v2.py` | Batch audio extractor — converts all sounds and music to WAV |
 
-**Requirements:** Python 3.6+, [SX.EXE v3.01.01](https://zenhax.com) (EA Sound eXchange), [vgmstream-cli](https://github.com/vgmstream/vgmstream)
+**Requirements:** Python 3.13, [SX.EXE v3.01.01](https://zenhax.com) (EA Sound eXchange), [vgmstream-cli](https://github.com/vgmstream/vgmstream)
 
 ---
 
@@ -26,13 +26,13 @@ Covers archive formats, audio extraction, and format documentation.
 
 ### `.viv` — VIV Archive
 
-EA archive format. MOHF uses two distinct variants, both supported by `moh_viv_gui.py`:
+EA archive format. MOHF uses two distinct variants, both supported by `MOHF_viv_extractor.py`:
 
 | File | Format | Notes |
 |------|--------|-------|
-| `comp.viv`, `BLOG*.viv`, `level.viv`, `SHELL.viv` | MOH custom (magic `C0 FB`) or Standard BIGF| Use `moh_viv_gui.py` |
+| `comp.viv`, `BLOG*.viv`, `level.viv`, `SHELL.viv` | MOH custom (magic `C0 FB`) or Standard BIGF| Use `MOHF_viv_extractor.py` |
 
-The `C0 FB` format differs from BIGF in its header layout and entry structure. See `moh_viv_gui.py` for the full parser.  
+The `C0 FB` format differs from BIGF in its header layout and entry structure. See `MOHF_viv_extractor.py` for the full parser.  
 `level.viv` contains the MPF music index files (needed for full music extraction).
 
 ---
@@ -100,7 +100,7 @@ Magic: `PFDx` (LE: `78 44 46 50`).
 
 Both versions are supported by vgmstream. PS2 and Xbox MPFs for the same level have identical segment offsets.
 
-**MPF files are stored inside `level.viv`** — extract them with `moh_viv_gui.py` before use.  
+**MPF files are stored inside `level.viv`** — extract them with `MOHF_viv_extractor.py` before use.  
 Naming: `{Mission}_{Level}M.mpf` → e.g. `1_1M.mpf` belongs to `DATA\1\1_1\main.mus`
 
 ---
@@ -128,9 +128,9 @@ Does **not** contain plain-text sound names — names are only in EA's internal 
 
 ### Quick start
 
-1. Extract `level.viv` files with `moh_viv_gui.py` to get the `.mpf` files
+1. Extract `level.viv` files with `MOHF_viv_extractor.py` to get the `.mpf` files
 2. Place all `.mpf` files into a flat folder (e.g. `C:\mpf\`)
-3. Run `mohf_extractor_v2.py`
+3. Run `MOHF_Audio_extractor_v2.py`
 4. Set paths: SX.EXE, vgmstream-cli, DATA folder, MPF folder, output folder
 5. Scan → select levels → Extract
 

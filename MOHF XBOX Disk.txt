@@ -1,4 +1,4 @@
-Pfad und Name	Grösse KiB
+Path and name	Size KiB
 
 MOHF XBOX\
 MOHF XBOX\band.xsh	10,83

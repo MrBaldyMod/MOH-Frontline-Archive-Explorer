@@ -1,7 +1,7 @@
-PSP — Fazit
-Die PSP ist ein rekursiver Portal-BSP-Baum (PBSP_HEADER). Struktur eines Knotens (16 Bytes):
-float  split_value     // Schnittebene (Koordinate)
-u32    right_child     // Dateioffset rechter Kindknoten (0xFE967699 = kein Kind)
-u32    left_child      // Dateioffset linker Kindknoten oder Blattdaten
-u32    flags           // 0x0101 = Blatt folgt, 0x00400000 = Wurzel
-6 Partitionsebenen als Kette ab 0x28, jede mit einem eigenen Teilbaum. Die Blätter enthalten Polygon/Sektor-Indexlisten die auf den BPD-Indexbuffer verweisen.
+PSP — Conclusion
+The PSP is a recursive portal BSP tree (PBSP_HEADER). Structure of a node (16 bytes):
+float  split_value     // split plane (coordinate)
+u32    right_child     // file offset of the right child node (0xFE967699 = no child)
+u32    left_child      // file offset of the left child node or leaf data
+u32    flags           // 0x0101 = leaf follows, 0x00400000 = root
+6 partition planes as a chain from 0x28, each with its own subtree. The leaves contain polygon/sector index lists that point into the BPD index buffer.

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-MOH Frontline PS2/Xbox VIV Extraktor - GUI
-Unterstuetzt:
-  - C0 FB xx xx (MOH custom format, PS2 und Xbox)
-  - BIGF / BIG4 (Standard EA)
+MOH Frontline PS2/Xbox VIV Extractor - GUI
+Supports:
+  - C0 FB xx xx (MOH custom format, PS2 and Xbox)
+  - BIGF / BIG4 (EA Standard)
 
-Benoetigt: Python 3.6+, tkinter (Standard)
+Requires: Python 3.6+, tkinter (standard library)
 """
 
 import struct
@@ -28,37 +28,37 @@ def fmt_size(n):
     return f"{n} B"
 
 def parse_viv_c0fb(data):
-    """C0 FB custom format (PS2 und Xbox, identisches Layout).
+    """C0 FB custom format (PS2 and Xbox, identical layout).
 
     HEADER (8 Byte):
       00  2B  magic       C0 FB
-      02  2B  header_end  BE; Byte-Offset wo der Header-Bereich endet
-                          (= Beginn des ersten Datenblocks vor Alignment)
-      04  2B  num_files   BE; Anzahl der Eintraege
-      06  2B  redundant   = header_end >> 8 (High-Byte von header_end)
+      02  2B  header_end  Big Endian; Byte offset where the header section ends
+                          (= Start of the first data block before alignment)
+      04  2B  num_files   Big Endian; Number of entries
+      06  2B  redundant   = header_end >> 8 (High byte of header_end)
 
-    EINTRAG 0 (kein expliziter Offset):
-      00  1B  alignment   Ausrichtungseinheit fuer Datendaten-Start:
+    ENTRY 0 (no explicit offset):
+      00  1B  alignment   Alignment unit for data start:
                             0x40 -> align 64
                             0x80 -> align 128
                             0x00 -> align 256
-                            sonst -> Fallback 64
-      01  3B  size        BE
-      04  ..  name        null-terminiert
+                            otherwise -> Fallback 64
+      01  3B  size        Big Endian
+      04  ..  name        null-terminated
 
-    EINTRAEGE 1..n:
-      00  3B  offset      BE; absoluter Byte-Offset in der Archivdatei
-      03  3B  size        BE
-      06  ..  name        null-terminiert
+    ENTRY 1..n:
+      00  3B  offset      Big Endian; absolute byte offset within the archive file
+      03  3B  size        Big Endian
+      06  ..  name        null-terminated
 
-    Nach dem letzten Eintrag: Nullbyte-Padding bis header_end.
-    Ab header_end: Dateidaten, alignment-ausgerichtet.
+    After the last entry: null-byte padding up to the end of the header.
+    From header_end: file data, aligned according to alignment settings.
 
-    Beobachtungen:
-      - BLOG-Archive: num_files=3 oder 4, unk1=0x0000
-      - LEVEL-Archive: num_files=268..528
-      - COMP-Archive:  num_files=8..28
-      - PS2 und Xbox strukturell identisch; nur Dateigroessen unterscheiden sich
+    Observations:
+      - BLOG archive:  num_files=3 or 4, unk1=0x0000
+      - LEVEL archive: num_files=268..528
+      - COMP archive:  num_files=8..28
+      - PS2 and Xbox are structurally identical; only file sizes differ
     """
     header_end = struct.unpack('>H', data[2:4])[0]
     num_files  = struct.unpack('>H', data[4:6])[0]
@@ -76,53 +76,53 @@ def parse_viv_c0fb(data):
     pos = 8
     for i in range(num_files):
         if pos + 7 > len(data):
-            raise ValueError(f"Header-EOF bei Eintrag {i} (pos={pos})")
+            raise ValueError(f"Header EOF at entry {i} (pos={pos})")
         if i == 0:
-            # Erster Eintrag: [1B alignment][3B size][name\0]
+            # First entry: [1B alignment][3B size][name\0]
             alignment = data[pos]
             size_raw  = read_u24be(data, pos + 1)
             ns        = pos + 4
         else:
-            # Alle weiteren Eintraege: [3B offset][3B size][name\0]
+            # All further entries: [3B offset][3B size][name\0]
             alignment = None
             size_raw  = read_u24be(data, pos + 3)
             ns        = pos + 6
         try:
             name_end = data.index(0x00, ns)
         except ValueError:
-            raise ValueError(f"Kein Null-Terminator bei Eintrag {i}")
+            raise ValueError(f"No null terminator in entry {i}")
         name = data[ns:name_end].decode('ascii', errors='replace')
         offset = read_u24be(data, pos)
         raw.append({'name': name, 'offset': offset, 'size_raw': size_raw,
                     'alignment': alignment if i == 0 else None})
         pos = name_end + 1
 
-    # Echten Offset fuer Eintrag 0 berechnen (nur wenn alignment-Byte gesetzt war).
-    # data[2:4] ist die vorberechnete Header-Endposition (vom Spielpacker eingetragen).
-    # Das alignment-Byte gibt die Ausrichtungseinheit vor:
-    #   0x40 → align 64  (PS2-Dateien mit kleinem abyte)
-    #   0x80 → align 128 (Xbox-Dateien und groessere PS2-Dateien)
-    #   sonst → Fallback auf 0x40 (z.B. abyte=0xC0)
+    # Calculate the actual offset for entry 0 (only if the alignment byte was set).
+    # data[2:4] is the precalculated header end position (entered by the game packer).
+    # The alignment byte specifies the alignment unit:
+    #   0x40 → align 64  (PS2 files with a small abyte)
+    #   0x80 → align 128 (Xbox files and larger PS2 files)
+    #   otherwise → Fallback to 0x40 (e.g. abyte=0xC0)
     if raw and raw[0]['alignment'] is not None:
         abyte       = raw[0]['alignment']
         align       = {0x00: 0x100, 0x40: 0x40, 0x80: 0x80}.get(abyte, 0x40)
         base = header_end if header_end > pos - align else pos
         raw[0]['offset'] = math.ceil(base / align) * align
 
-    # Zweiter Pass: Status setzen
+    # Second pass: Set status
     entries = []
     for i, e in enumerate(raw):
         size   = e['size_raw']
-        extern = size == 0
-        valid  = not extern and size > 0 and (e['offset'] + size) <= len(data)
+        external = size == 0
+        valid  = not external and size > 0 and (e['offset'] + size) <= len(data)
         entries.append({'name': e['name'], 'offset': e['offset'],
-                        'size': size, 'valid': valid, 'extern': extern})
+                        'size': size, 'valid': valid, 'external': external})
 
     return meta, entries
 
 def parse_bigf(data):
     """BIGF/BIG4 format: [4B magic][4B archive_size LE/BE][4B num_files BE][4B header_size BE]
-       Eintraege: [4B offset BE][4B size BE][name\0]
+       Entries: [4B offset BE][4B size BE][name\0]
     """
     magic = data[0:4]
     is_big4 = (magic == b'BIG4')
@@ -145,21 +145,21 @@ def parse_bigf(data):
     pos = 16
     for i in range(num_files):
         if pos + 9 > len(data):
-            raise ValueError(f"Header-EOF bei Eintrag {i}")
+            raise ValueError(f"Header EOF at entry {i}")
         offset = struct.unpack('>I', data[pos:pos+4])[0]
         size   = struct.unpack('>I', data[pos+4:pos+8])[0]
         pos += 8
         try:
             name_end = data.index(0x00, pos)
         except ValueError:
-            raise ValueError(f"Kein Null-Terminator bei Eintrag {i}")
+            raise ValueError(f"No null terminator in entry {i}")
         name = data[pos:name_end].decode('ascii', errors='replace')
         entries.append({
             'name':    name,
             'offset':  offset,
             'size':    size,
             'valid':   (offset + size) <= len(data),
-            'extern':  False,
+            'external': False,
         })
         pos = name_end + 1
     return meta, entries
@@ -173,7 +173,7 @@ def detect_and_parse(data):
     elif magic4[:3] == b'BIG':
         return parse_bigf(data)
     else:
-        raise ValueError(f"Unbekanntes Format: Magic = {magic4.hex().upper()}")
+        raise ValueError(f"Unknown Format: Magic = {magic4.hex().upper()}")
 
 
 # ─── GUI ────────────────────────────────────────────────────────────────────
@@ -184,23 +184,23 @@ class VivExtractorApp(tk.Tk):
         # Audio
         'abk': '#8B5CF6', 'ast': '#8B5CF6', 'asf': '#8B5CF6',
         'som': '#8B5CF6', 'aem': '#8B5CF6', 'mpf': '#8B5CF6',
-        # Grafik/Textur
+        # Graphics/Textures
         'ssh': '#EC4899', 'dtx': '#EC4899', 'tpk': '#EC4899',
-        # Skript
+        # Scripts
         'cbs': '#3B82F6', 'sin': '#3B82F6',
-        # Daten/komprimiert
+        # Data/compressed
         'cdb': '#10B981', 'cpt': '#10B981',
-        # Geometrie
+        # Geometry
         'msh': '#F59E0B', 'dmf': '#F59E0B', 'skl': '#F59E0B', 'mpk': '#F59E0B',
         # Level
         'lfc': '#14B8A6',
-        # Video
+        # Motion
         'mvd': '#F97316',
     }
 
     def __init__(self):
         super().__init__()
-        self.title("MOH VIV Extraktor")
+        self.title("MOH VIV Extractor")
         self.geometry("900x600")
         self.minsize(700, 450)
         self.configure(bg='#1a1a1a')
@@ -215,7 +215,7 @@ class VivExtractorApp(tk.Tk):
         self._build_ui()
         self._apply_style()
 
-        # Drag-and-Drop (Windows/Linux via TkDnD optional, fallback: nichts)
+        # Drag-and-Drop (Windows/Linux via TkDnD is optional, fallback: none)
         try:
             self.drop_target_register('DND_Files')
             self.dnd_bind('<<Drop>>', self._on_drop)
@@ -257,15 +257,15 @@ class VivExtractorApp(tk.Tk):
         toolbar = tk.Frame(self, bg='#111', pady=6, padx=10)
         toolbar.pack(fill='x', side='top')
 
-        btn_open = ttk.Button(toolbar, text="📂  Öffnen", command=self._open_file)
+        btn_open = ttk.Button(toolbar, text="Open", command=self._open_file)
         btn_open.pack(side='left', padx=(0, 6))
 
-        self._btn_extract_sel = ttk.Button(toolbar, text="⬇  Auswahl exportieren",
+        self._btn_extract_sel = ttk.Button(toolbar, text="Export Selection",
             command=lambda: self._extract(selected_only=True),
             style='Accent.TButton', state='disabled')
         self._btn_extract_sel.pack(side='left', padx=(0, 4))
 
-        self._btn_extract_all = ttk.Button(toolbar, text="⬇  Alle exportieren",
+        self._btn_extract_all = ttk.Button(toolbar, text="Export All",
             command=lambda: self._extract(selected_only=False),
             state='disabled')
         self._btn_extract_all.pack(side='left', padx=(0, 10))
@@ -279,22 +279,22 @@ class VivExtractorApp(tk.Tk):
         filter_entry.pack(side='left', padx=(0, 8))
 
         # Ext-Filter Dropdown
-        tk.Label(toolbar, text="Typ:", bg='#111', fg='#888',
+        tk.Label(toolbar, text="Type:", bg='#111', fg='#888',
             font=('Segoe UI', 9)).pack(side='left', padx=(0, 4))
-        self._ext_var = tk.StringVar(value='alle')
+        self._ext_var = tk.StringVar(value='All')
         self._ext_combo = ttk.Combobox(toolbar, textvariable=self._ext_var,
-            values=['alle'], state='readonly', width=8)
+            values=['All'], state='readonly', width=8)
         self._ext_combo.pack(side='left')
         self._ext_combo.bind('<<ComboboxSelected>>', lambda _: self._refresh_list())
 
-        # ── Info-Leiste ──
+        # ── Info Bar ──
         self._info_frame = tk.Frame(self, bg='#111', padx=10, pady=4)
         self._info_frame.pack(fill='x', side='top')
-        self._info_label = tk.Label(self._info_frame, text="Keine Datei geladen",
+        self._info_label = tk.Label(self._info_frame, text="No file loaded",
             bg='#111', fg='#555', font=('Consolas', 9), anchor='w')
         self._info_label.pack(fill='x')
 
-        # ── Hauptbereich: Treeview ──
+        # ── Main area: Treeview ──
         main = tk.Frame(self, bg='#1a1a1a')
         main.pack(fill='both', expand=True, padx=10, pady=(6, 0))
 
@@ -302,9 +302,9 @@ class VivExtractorApp(tk.Tk):
         self._tree = ttk.Treeview(main, columns=cols, show='headings',
             selectmode='extended')
 
-        self._tree.heading('name',   text='Dateiname',    command=lambda: self._sort('name'))
-        self._tree.heading('ext',    text='Typ',          command=lambda: self._sort('ext'))
-        self._tree.heading('size',   text='Größe',        command=lambda: self._sort('size_raw'))
+        self._tree.heading('name',   text='File Name',    command=lambda: self._sort('name'))
+        self._tree.heading('ext',    text='Type',          command=lambda: self._sort('ext'))
+        self._tree.heading('size',   text='Size',        command=lambda: self._sort('size_raw'))
         self._tree.heading('offset', text='Offset',       command=lambda: self._sort('offset_raw'))
         self._tree.heading('status', text='Status',       command=lambda: self._sort('valid'))
 
@@ -321,25 +321,25 @@ class VivExtractorApp(tk.Tk):
 
         self._tree.bind('<<TreeviewSelect>>', self._on_select)
 
-        # Ext-Tag-Farben
+        # Ext-tag colors
         for ext, color in self.EXT_COLORS.items():
             self._tree.tag_configure(f'ext_{ext}', foreground=color)
         self._tree.tag_configure('invalid', foreground='#ef4444')
-        self._tree.tag_configure('extern',  foreground='#f59e0b')  # gelb = extern
+        self._tree.tag_configure('external', foreground='#f59e0b')  # yellow = external
 
-        # ── Statusleiste ──
+        # ── Status Bar ──
         statusbar = tk.Frame(self, bg='#111', padx=10, pady=4)
         statusbar.pack(fill='x', side='bottom')
         self._status_label = tk.Label(statusbar, text="",
             bg='#111', fg='#555', font=('Consolas', 9), anchor='w')
         self._status_label.pack(fill='x')
 
-    # ── Datei laden ──────────────────────────────────────────────────────────
+    # ── Load File ──────────────────────────────────────────────────────────
 
     def _open_file(self):
         path = filedialog.askopenfilename(
-            title="VIV-Datei öffnen",
-            filetypes=[("VIV Archive", "*.viv *.VIV"), ("Alle Dateien", "*.*")])
+            title="Open VIV file",
+            filetypes=[("VIV Archive", "*.viv *.VIV"), ("All Files", "*.*")])
         if path:
             self._load(path)
 
@@ -353,41 +353,41 @@ class VivExtractorApp(tk.Tk):
                 data = f.read()
             meta, entries = detect_and_parse(data)
         except Exception as e:
-            messagebox.showerror("Fehler", str(e))
+            messagebox.showerror("Error", str(e))
             return
 
         self._viv_data  = data
         self._viv_path  = path
-        # _idx als stabiler eindeutiger Schluessel fuer Treeview-iid
+        # _idx as a stable, unique key for the Treeview iid
         for i, e in enumerate(entries):
             e['_idx'] = i
         self._all_entries = entries
         self._meta       = meta
 
-        # Ext-Liste für Dropdown
+        # Ext list for dropdown
         exts = sorted(set(
             os.path.splitext(e['name'])[1].lstrip('.').lower()
             for e in entries if '.' in e['name']
         ))
-        self._ext_combo['values'] = ['alle'] + exts
-        self._ext_var.set('alle')
+        self._ext_combo['values'] = ['All'] + exts
+        self._ext_var.set('All')
         self._filter_var.set('')
 
-        # Info-Leiste
-        n_invalid = sum(1 for e in entries if not e['valid'] and not e.get('extern'))
-        n_extern  = sum(1 for e in entries if e.get('extern'))
+        # Info Bar
+        n_invalid = sum(1 for e in entries if not e['valid'] and not e.get('external'))
+        n_external = sum(1 for e in entries if e.get('external'))
         fmt = meta.get('format', '?')
         info = (f"{os.path.basename(path)}  │  {fmt}  │  "
-                f"{len(entries)} Dateien  │  "
+                f"{len(entries)} Files  │  "
                 f"{fmt_size(len(data))}"
-                + (f"  │  ⚠ {n_invalid} ungültige Einträge" if n_invalid else "")
-                + (f"  │  ⇗ {n_extern} extern" if n_extern else ""))
+                + (f"  │  ⚠ {n_invalid} invalid entries" if n_invalid else "")
+                + (f"  │  ⇗ {n_external} external" if n_external else ""))
         self._info_label.config(text=info, fg='#aaa')
 
         self._btn_extract_all.config(state='normal')
         self._refresh_list()
 
-    # ── Treeview befüllen ────────────────────────────────────────────────────
+    # ── Populate Treeview ────────────────────────────────────────────────────
 
     def _refresh_list(self):
         q   = self._filter_var.get().lower()
@@ -399,11 +399,11 @@ class VivExtractorApp(tk.Tk):
             e_ext = os.path.splitext(name)[1].lstrip('.').lower()
             if q and q not in name.lower():
                 continue
-            if ext != 'alle' and e_ext != ext:
+            if ext != 'All' and e_ext != ext:
                 continue
             filtered.append(e)
 
-        # Sortierung
+        # Sorting
         rev = self._sort_rev
         col = self._sort_col
         if col in ('size_raw', 'offset_raw'):
@@ -416,21 +416,21 @@ class VivExtractorApp(tk.Tk):
         else:
             filtered.sort(key=lambda e: e['name'].lower(), reverse=rev)
 
-        # Treeview leeren und neu befüllen
+        # Clear and repopulate tree view
         for item in self._tree.get_children():
             self._tree.delete(item)
 
         for idx, e in enumerate(filtered):
             ext_tag = os.path.splitext(e['name'])[1].lstrip('.').lower()
-            if e.get('extern'):
-                tag    = 'extern'
-                status = '⇗'
+            if e.get('external'):
+                tag    = 'external'
+                status = 'E'
             elif not e['valid']:
                 tag    = 'invalid'
-                status = '✗'
+                status = 'X'
             else:
                 tag    = f'ext_{ext_tag}' if ext_tag in self.EXT_COLORS else ''
-                status = '✓'
+                status = '✔'
             self._tree.insert('', 'end',
                 iid=str(e['_idx']),
                 values=(
@@ -463,19 +463,19 @@ class VivExtractorApp(tk.Tk):
         sel = self._tree.selection()  # iids = str(_idx)
         idx_map = {str(e['_idx']): e for e in self._all_entries}
         sel_size = sum(idx_map[iid]['size'] for iid in sel if iid in idx_map)
-        msg = f"{visible} Einträge sichtbar"
+        msg = f"{visible} Entries visible"
         if sel:
-            msg += f"  │  {len(sel)} ausgewählt ({fmt_size(sel_size)})"
+            msg += f"  │  {len(sel)} selected ({fmt_size(sel_size)})"
         self._status_label.config(text=msg)
 
-    # ── Extrahieren ──────────────────────────────────────────────────────────
+    # ── Extract ──────────────────────────────────────────────────────────
 
     def _extract(self, selected_only=False):
         if not self._viv_data:
             return
 
         out_dir = filedialog.askdirectory(
-            title="Ausgabeordner wählen",
+            title="Select output folder",
             initialdir=os.path.dirname(self._viv_path))
         if not out_dir:
             return
@@ -492,12 +492,12 @@ class VivExtractorApp(tk.Tk):
             name   = e['name']
             offset = e['offset']
             size   = e['size']
-            if e.get('extern'):
-                log.append(f"EXTERN  {name}  (liegt in E:\\DATAUK\\PAUSE oder ähnlichem Pfad)")
+            if e.get('external'):
+                log.append(f"EXTERNAL  {name}  (located in E:\\DATA\\PAUSE or a similar path)")
                 skipped += 1
                 continue
             if not e['valid']:
-                log.append(f"FEHLER  {name}  (offset+size ausserhalb der Datei)")
+                log.append(f"ERROR  {name}  (offset+size outside the file)")
                 errors += 1
                 continue
             dest = os.path.join(out_dir, name)
@@ -509,26 +509,26 @@ class VivExtractorApp(tk.Tk):
                     f.write(self._viv_data[offset:offset+size])
                 ok += 1
             except Exception as ex:
-                log.append(f"FEHLER  {name}: {ex}")
+                log.append(f"ERROR  {name}: {ex}")
                 errors += 1
 
-        summary = f"Fertig: {ok} exportiert"
-        if skipped:  summary += f", {skipped} extern (nicht in Datei)"
-        if errors:   summary += f", {errors} Fehler"
+        summary = f"Done: {ok} exported"
+        if skipped:  summary += f", {skipped} external (not in file)"
+        if errors:   summary += f", {errors} errors"
         summary += f"\n→ {out_dir}"
         if log:
-            summary += "\n\nFehler-Details:\n" + "\n".join(log[:20])
+            summary += "\n\nError details:\n" + "\n".join(log[:20])
             if len(log) > 20:
-                summary += f"\n... ({len(log)-20} weitere)"
+                summary += f"\n... ({len(log)-20} more)"
 
-        messagebox.showinfo("Export abgeschlossen", summary)
+        messagebox.showinfo("Export complete", summary)
 
 
 # ─── Main ────────────────────────────────────────────────────────────────────
 
 if __name__ == '__main__':
     app = VivExtractorApp()
-    # Datei per Argument übergeben
+    # File passed as a command-line argument
     if len(sys.argv) > 1 and os.path.isfile(sys.argv[1]):
         app.after(100, lambda: app._load(sys.argv[1]))
     app.mainloop()

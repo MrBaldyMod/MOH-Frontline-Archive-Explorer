@@ -235,3 +235,358 @@ MOHF Viewer  |  G=Geo  A=ART.cpt  M=MSH/MPK  X=XSH  R=Reset  T=Top  F=Front  ESC
 HINWEIS: src/EA_Image nicht gefunden — PAL8-Paletten werden nativ gelesen (kein EA-GM-Fallback)
 Morton: numpy-Decoder (reversebox nicht installiert, kein Abgleich)
 MOHF Viewer  |  G=Geo  A=ART.cpt  M=MSH/MPK  X=XSH  R=Reset  T=Top  F=Front  ESC=Quit
+
+=== 2026-12-05 18:46:06 ===
+HINWEIS: src/EA_Image nicht gefunden — PAL8-Paletten werden nativ gelesen (kein EA-GM-Fallback)
+Morton: numpy-Decoder (reversebox nicht installiert, kein Abgleich)
+MOHF Viewer  |  G=Geo  A=ART.cpt  M=MSH/MPK  X=XSH  R=Reset  T=Top  F=Front  ESC=Quit
+  FieldSurgeonPack.msh: 179v
+  Level-Radius: 0.4 units
+  4 GL-Texturen hochgeladen
+  4 Texturen geladen
+  Gesamt: 179v 172t
+Traceback (most recent call last):
+  File "D:\Projects\MOH-Frontline-Archive-Explorer\mohf_viewer_gl_v2.py", line 760, in <module>
+    if __name__=='__main__': main()
+                             ~~~~^^
+  File "D:\Projects\MOH-Frontline-Archive-Explorer\mohf_viewer_gl_v2.py", line 674, in main
+    glfw.poll_events()
+    ~~~~~~~~~~~~~~~~^^
+  File "C:\Users\Parker\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\glfw\__init__.py", line 1861, in poll_events
+    _glfw.glfwPollEvents()
+    ~~~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\Parker\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\glfw\__init__.py", line 692, in errcheck
+    _reraise(exc[1], exc[2])
+    ~~~~~~~~^^^^^^^^^^^^^^^^
+  File "C:\Users\Parker\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\glfw\__init__.py", line 70, in _reraise
+    raise exception.with_traceback(traceback)
+  File "C:\Users\Parker\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\glfw\__init__.py", line 671, in callback_wrapper
+    return func(*args, **kwargs)
+TypeError: cb_resize() takes 2 positional arguments but 3 were given
+
+=== 2026-12-05 18:57:57 ===
+HINWEIS: src/EA_Image nicht gefunden — PAL8-Paletten werden nativ gelesen (kein EA-GM-Fallback)
+Morton: numpy-Decoder (reversebox nicht installiert, kein Abgleich)
+MOHF Viewer  |  G=Geo  A=ART.cpt  M=MSH/MPK  X=XSH  R=Reset  T=Top  F=Front  ESC=Quit
+  1_1mustangP47.msh: 132v
+  Level-Radius: 3.9 units
+  1 GL-Texturen hochgeladen
+  1 Texturen geladen
+  Gesamt: 132v 85t
+Traceback (most recent call last):
+  File "D:\Projects\MOH-Frontline-Archive-Explorer\mohf_viewer_gl_v2.py", line 760, in <module>
+    if __name__=='__main__': main()
+                             ~~~~^^
+  File "D:\Projects\MOH-Frontline-Archive-Explorer\mohf_viewer_gl_v2.py", line 674, in main
+    glfw.poll_events()
+    ~~~~~~~~~~~~~~~~^^
+  File "C:\Users\Parker\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\glfw\__init__.py", line 1861, in poll_events
+    _glfw.glfwPollEvents()
+    ~~~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\Parker\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\glfw\__init__.py", line 692, in errcheck
+    _reraise(exc[1], exc[2])
+    ~~~~~~~~^^^^^^^^^^^^^^^^
+  File "C:\Users\Parker\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\glfw\__init__.py", line 70, in _reraise
+    raise exception.with_traceback(traceback)
+  File "C:\Users\Parker\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\glfw\__init__.py", line 671, in callback_wrapper
+    return func(*args, **kwargs)
+TypeError: cb_resize() takes 2 positional arguments but 3 were given
+
+=== 2026-12-05 18:58:09 ===
+HINWEIS: src/EA_Image nicht gefunden — PAL8-Paletten werden nativ gelesen (kein EA-GM-Fallback)
+Morton: numpy-Decoder (reversebox nicht installiert, kein Abgleich)
+MOHF Viewer  |  G=Geo  A=ART.cpt  M=MSH/MPK  X=XSH  R=Reset  T=Top  F=Front  ESC=Quit
+Traceback (most recent call last):
+  File "D:\Projects\MOH-Frontline-Archive-Explorer\mohf_viewer_gl_v2.py", line 760, in <module>
+    if __name__=='__main__': main()
+                             ~~~~^^
+  File "D:\Projects\MOH-Frontline-Archive-Explorer\mohf_viewer_gl_v2.py", line 674, in main
+    glfw.poll_events()
+    ~~~~~~~~~~~~~~~~^^
+  File "C:\Users\Parker\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\glfw\__init__.py", line 1861, in poll_events
+    _glfw.glfwPollEvents()
+    ~~~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\Parker\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\glfw\__init__.py", line 692, in errcheck
+    _reraise(exc[1], exc[2])
+    ~~~~~~~~^^^^^^^^^^^^^^^^
+  File "C:\Users\Parker\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\glfw\__init__.py", line 70, in _reraise
+    raise exception.with_traceback(traceback)
+  File "C:\Users\Parker\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\glfw\__init__.py", line 671, in callback_wrapper
+    return func(*args, **kwargs)
+TypeError: cb_resize() takes 2 positional arguments but 3 were given
+
+=== 2026-12-05 18:58:16 ===
+HINWEIS: src/EA_Image nicht gefunden — PAL8-Paletten werden nativ gelesen (kein EA-GM-Fallback)
+Morton: numpy-Decoder (reversebox nicht installiert, kein Abgleich)
+MOHF Viewer  |  G=Geo  A=ART.cpt  M=MSH/MPK  X=XSH  R=Reset  T=Top  F=Front  ESC=Quit
+  1_1mustangP47.msh: 132v
+  Level-Radius: 3.9 units
+  1 GL-Texturen hochgeladen
+  1 Texturen geladen
+  Gesamt: 132v 85t
+  Field_Phone_1_1.msh: 828v
+  Level-Radius: 1.4 units
+  7 GL-Texturen hochgeladen
+  7 Texturen geladen
+  Gesamt: 828v 420t
+  FieldSurgeonPack.msh: 179v
+  Level-Radius: 0.4 units
+  4 GL-Texturen hochgeladen
+  4 Texturen geladen
+  Gesamt: 179v 172t
+
+=== 2026-12-05 19:49:15 ===
+HINWEIS: src/EA_Image nicht gefunden — PAL8-Paletten werden nativ gelesen (kein EA-GM-Fallback)
+Morton: numpy-Decoder (reversebox nicht installiert, kein Abgleich)
+MOHF Viewer  |  G=Geo  A=ART.cpt  M=MSH/MPK  X=XSH  R=Reset  T=Top  F=Front  ESC=Quit
+  Field_Phone_1_1.msh: 828v
+  Level-Radius: 1.4 units
+  7 GL-Texturen hochgeladen
+  7 Texturen geladen
+  Gesamt: 828v 420t
+  1_1mustangP47.msh: 132v
+  Level-Radius: 3.9 units
+  1 GL-Texturen hochgeladen
+  1 Texturen geladen
+  Gesamt: 132v 85t
+Traceback (most recent call last):
+  File "D:\Projects\MOH-Frontline-Archive-Explorer\mohf_viewer_gl_v2.py", line 760, in <module>
+    if __name__=='__main__': main()
+                             ~~~~^^
+  File "D:\Projects\MOH-Frontline-Archive-Explorer\mohf_viewer_gl_v2.py", line 674, in main
+    glfw.poll_events()
+    ~~~~~~~~~~~~~~~~^^
+  File "C:\Users\Parker\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\glfw\__init__.py", line 1861, in poll_events
+    _glfw.glfwPollEvents()
+    ~~~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\Parker\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\glfw\__init__.py", line 692, in errcheck
+    _reraise(exc[1], exc[2])
+    ~~~~~~~~^^^^^^^^^^^^^^^^
+  File "C:\Users\Parker\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\glfw\__init__.py", line 70, in _reraise
+    raise exception.with_traceback(traceback)
+  File "C:\Users\Parker\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\glfw\__init__.py", line 671, in callback_wrapper
+    return func(*args, **kwargs)
+TypeError: cb_resize() takes 2 positional arguments but 3 were given
+
+=== 2026-12-05 19:58:09 ===
+NOTE: src/EA_Image not found — PAL8 palettes are read natively (no EA-GM fallback)
+Morton: numpy-Decoder (reversebox not installed)
+MOHF Viewer  |  G=Geo  A=ART.cpt  M=MSH/MPK  X=XSH  R=Reset  T=Top  F=Front  ESC=Quit
+  FieldSurgeonPack.msh: 179v
+  Level Radius: 0.4 units
+  4 GL Textures Uploaded
+  4 Textures loaded
+  Total: 179v 172t
+  1_1mustangP47.msh: 132v
+  Level Radius: 3.9 units
+  1 GL Textures Uploaded
+  1 Textures loaded
+  Total: 132v 85t
+
+=== 2026-12-06 01:20:10 ===
+NOTE: src/EA_Image not found — PAL8 palettes are read natively (no EA-GM fallback)
+Morton: numpy-Decoder, Cross-check with reversebox
+
+=== 2026-12-06 01:20:21 ===
+NOTE: src/EA_Image not found — PAL8 palettes are read natively (no EA-GM fallback)
+Morton: numpy-Decoder, Cross-check with reversebox
+
+=== 2026-12-06 01:20:21 ===
+NOTE: src/EA_Image not found — PAL8 palettes are read natively (no EA-GM fallback)
+Morton: numpy-Decoder, Cross-check with reversebox
+
+=== 2026-12-06 01:42:46 ===
+NOTE: src/EA_Image not found — PAL8 palettes are read natively (no EA-GM fallback)
+Morton: numpy-Decoder (reversebox not installed)
+MOHF Viewer  |  G=Geo  A=ART.cpt  M=MSH/MPK  X=XSH  R=Reset  T=Top  F=Front  ESC=Quit
+  1_1mustangP47.msh: 132v
+  Level Radius: 3.9 units
+  1 GL Textures Uploaded
+  1 Textures loaded
+  Total: 132v 85t
+Traceback (most recent call last):
+  File "D:\Projects\MOH-Frontline-Archive-Explorer\mohf_viewer_gl_v2.py", line 760, in <module>
+    if __name__=='__main__': main()
+                             ~~~~^^
+  File "D:\Projects\MOH-Frontline-Archive-Explorer\mohf_viewer_gl_v2.py", line 674, in main
+    glfw.poll_events()
+    ~~~~~~~~~~~~~~~~^^
+  File "C:\Users\Parker\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\glfw\__init__.py", line 1861, in poll_events
+    _glfw.glfwPollEvents()
+    ~~~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\Parker\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\glfw\__init__.py", line 692, in errcheck
+    _reraise(exc[1], exc[2])
+    ~~~~~~~~^^^^^^^^^^^^^^^^
+  File "C:\Users\Parker\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\glfw\__init__.py", line 70, in _reraise
+    raise exception.with_traceback(traceback)
+  File "C:\Users\Parker\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\glfw\__init__.py", line 671, in callback_wrapper
+    return func(*args, **kwargs)
+TypeError: cb_resize() takes 2 positional arguments but 3 were given
+
+=== 2026-12-06 01:42:59 ===
+NOTE: src/EA_Image not found — PAL8 palettes are read natively (no EA-GM fallback)
+Morton: numpy-Decoder (reversebox not installed)
+MOHF Viewer  |  G=Geo  A=ART.cpt  M=MSH/MPK  X=XSH  R=Reset  T=Top  F=Front  ESC=Quit
+  1_1mustangP47.msh: 132v
+  Level Radius: 3.9 units
+  1 GL Textures Uploaded
+  1 Textures loaded
+  Total: 132v 85t
+  FieldSurgeonPack.msh: 179v
+  Level Radius: 0.4 units
+  4 GL Textures Uploaded
+  4 Textures loaded
+  Total: 179v 172t
+  Field_Phone_1_1.msh: 828v
+  Level Radius: 1.4 units
+  7 GL Textures Uploaded
+  7 Textures loaded
+  Total: 828v 420t
+  1_1mustangP47.msh: 132v
+  Level Radius: 3.9 units
+  1 GL Textures Uploaded
+  1 Textures loaded
+  Total: 132v 85t
+  FieldSurgeonPack.msh: 179v
+  Level Radius: 0.4 units
+  4 GL Textures Uploaded
+  4 Textures loaded
+  Total: 179v 172t
+
+=== 2026-12-06 01:54:43 ===
+NOTE: src/EA_Image not found — PAL8 palettes are read natively (no EA-GM fallback)
+Morton: numpy-Decoder, Cross-check with reversebox
+
+=== 2026-12-06 01:58:40 ===
+NOTE: src/EA_Image not found — PAL8 palettes are read natively (no EA-GM fallback)
+Morton: numpy-Decoder (reversebox not installed)
+MOHF Viewer  |  G=Geo  A=ART.cpt  M=MSH/MPK  X=XSH  R=Reset  T=Top  F=Front  ESC=Quit
+    mesh 0: 128x128 alpha=cutout mat+3C=c0030001 +48=8 +74=0
+  1_1mustangP47.msh: 132v
+  Level Radius: 3.9 units
+  1 GL Textures Uploaded (0 opaque, 1 cutout, 0 blend)
+  1 Textures loaded
+  Total: 132v 85t
+
+=== 2026-12-06 02:00:31 ===
+NOTE: src/EA_Image not found — PAL8 palettes are read natively (no EA-GM fallback)
+Morton: numpy-Decoder, Cross-check with reversebox
+
+=== 2026-12-06 02:01:56 ===
+NOTE: src/EA_Image not found — PAL8 palettes are read natively (no EA-GM fallback)
+Morton: numpy-Decoder (reversebox not installed)
+MOHF Viewer  |  G=Geo  A=ART.cpt  M=MSH/MPK  X=XSH  R=Reset  T=Top  F=Front  ESC=Quit
+    mesh 0: 128x128 alpha=cutout render=opaque (+74=0) mat+3C=c0030001 +48=8 +74=0
+  1_1mustangP47.msh: 132v
+  Level Radius: 3.9 units
+  1 GL Textures Uploaded (1 opaque, 0 cutout, 0 blend)
+  1 Textures loaded
+  Total: 132v 85t
+    mesh 0: 64x32 alpha=opaque render=by alpha mat+3C=c0030001 +48=8 +74=1
+    mesh 1: 128x64 alpha=opaque render=by alpha mat+3C=c0030001 +48=8 +74=1
+    mesh 2: 128x64 alpha=opaque render=by alpha mat+3C=c0030001 +48=8 +74=1
+    mesh 3: 64x64 alpha=opaque render=by alpha mat+3C=c0030001 +48=8 +74=1
+    mesh 5: 64x32 alpha=opaque render=by alpha mat+3C=c0030001 +48=8 +74=1
+    mesh 6: 64x32 alpha=blend render=by alpha mat+3C=c0030001 +48=8 +74=1
+    mesh 7: 64x32 alpha=opaque render=by alpha mat+3C=c0030001 +48=8 +74=1
+  Field_Phone_1_1.msh: 828v
+  Level Radius: 1.4 units
+  7 GL Textures Uploaded (6 opaque, 0 cutout, 1 blend)
+  7 Textures loaded
+  Total: 828v 420t
+    mesh 0: 128x128 alpha=opaque render=by alpha mat+3C=c0030001 +48=8 +74=1
+    mesh 1: 128x128 alpha=opaque render=by alpha mat+3C=c0030001 +48=8 +74=1
+    mesh 2: 64x32 alpha=opaque render=by alpha mat+3C=c0030001 +48=8 +74=1
+    mesh 3: 64x64 alpha=blend render=by alpha mat+3C=40030001 +48=c +74=1
+  FieldSurgeonPack.msh: 179v
+  Level Radius: 0.4 units
+  4 GL Textures Uploaded (3 opaque, 0 cutout, 1 blend)
+  4 Textures loaded
+  Total: 179v 172t
+
+=== 2026-12-06 02:07:32 ===
+NOTE: src/EA_Image not found — PAL8 palettes are read natively (no EA-GM fallback)
+Morton: numpy-Decoder, Cross-check with reversebox
+
+=== 2026-12-06 02:08:06 ===
+NOTE: src/EA_Image not found — PAL8 palettes are read natively (no EA-GM fallback)
+Morton: numpy-Decoder (reversebox not installed)
+MOHF Viewer  |  G=Geo  A=ART.cpt  M=MSH/MPK  X=XSH  R=Reset  T=Top  F=Front  Tab/B=Render-Mode  ESC=Quit
+    mesh 0: 128x128 alpha=cutout render=opaque (+74=0) mat+3C=c0030001 +48=8 +74=0
+  1_1mustangP47.msh: 132v
+  Level Radius: 3.9 units
+  1 GL Textures Uploaded (1 opaque, 0 cutout, 0 blend)
+  1 Textures loaded
+  Total: 132v 85t
+  tex 0: opaque (manual)
+  tex 0: cutout (manual)
+  tex 0: blend (manual)
+  tex 0: blend+test (manual)
+  tex 0: additive (manual)
+  tex 0: opaque (auto, guess=opaque)
+    mesh 0: 64x32 alpha=opaque render=by alpha mat+3C=c0030001 +48=8 +74=1
+    mesh 1: 128x64 alpha=opaque render=by alpha mat+3C=c0030001 +48=8 +74=1
+    mesh 2: 128x64 alpha=opaque render=by alpha mat+3C=c0030001 +48=8 +74=1
+    mesh 3: 64x64 alpha=opaque render=by alpha mat+3C=c0030001 +48=8 +74=1
+    mesh 5: 64x32 alpha=opaque render=by alpha mat+3C=c0030001 +48=8 +74=1
+    mesh 6: 64x32 alpha=blend render=by alpha mat+3C=c0030001 +48=8 +74=1
+    mesh 7: 64x32 alpha=opaque render=by alpha mat+3C=c0030001 +48=8 +74=1
+  Field_Phone_1_1.msh: 828v
+  Level Radius: 1.4 units
+  7 GL Textures Uploaded (6 opaque, 0 cutout, 1 blend)
+  7 Textures loaded
+  Total: 828v 420t
+  tex 6: opaque (manual)
+  tex 6: cutout (manual)
+  tex 6: blend (manual)
+  tex 6: blend+test (manual)
+  tex 6: additive (manual)
+  tex 6: blend (auto, guess=blend)
+  tex 6: opaque (manual)
+  tex 6: cutout (manual)
+  tex 6: blend (manual)
+  tex 6: blend+test (manual)
+  tex 6: additive (manual)
+  tex 6: blend (auto, guess=blend)
+  tex 6: opaque (manual)
+  tex 6: cutout (manual)
+  tex 6: blend (manual)
+  tex 6: blend+test (manual)
+  tex 6: additive (manual)
+  tex 6: blend (auto, guess=blend)
+  tex 6: opaque (manual)
+  tex 6: cutout (manual)
+  tex 6: blend (manual)
+    mesh 0: 128x128 alpha=opaque render=by alpha mat+3C=c0030001 +48=8 +74=1
+    mesh 1: 128x128 alpha=opaque render=by alpha mat+3C=c0030001 +48=8 +74=1
+    mesh 2: 64x32 alpha=opaque render=by alpha mat+3C=c0030001 +48=8 +74=1
+    mesh 3: 64x64 alpha=blend render=by alpha mat+3C=40030001 +48=c +74=1
+  FieldSurgeonPack.msh: 179v
+  Level Radius: 0.4 units
+  4 GL Textures Uploaded (3 opaque, 0 cutout, 1 blend)
+  4 Textures loaded
+  Total: 179v 172t
+  tex 3: opaque (manual)
+  tex 3: cutout (manual)
+  tex 3: blend (manual)
+  tex 3: blend+test (manual)
+  tex 3: additive (manual)
+  tex 3: blend (auto, guess=blend)
+    mesh 0: 64x32 alpha=opaque render=by alpha mat+3C=c0030001 +48=8 +74=1
+    mesh 1: 128x64 alpha=opaque render=by alpha mat+3C=c0030001 +48=8 +74=1
+    mesh 2: 128x64 alpha=opaque render=by alpha mat+3C=c0030001 +48=8 +74=1
+    mesh 3: 64x64 alpha=opaque render=by alpha mat+3C=c0030001 +48=8 +74=1
+    mesh 5: 64x32 alpha=opaque render=by alpha mat+3C=c0030001 +48=8 +74=1
+    mesh 6: 64x32 alpha=blend render=by alpha mat+3C=c0030001 +48=8 +74=1
+    mesh 7: 64x32 alpha=opaque render=by alpha mat+3C=c0030001 +48=8 +74=1
+  Field_Phone_1_1.msh: 828v
+  Level Radius: 1.4 units
+  7 GL Textures Uploaded (6 opaque, 0 cutout, 1 blend)
+  7 Textures loaded
+  Total: 828v 420t
+  tex 6: opaque (manual)
+  tex 6: cutout (manual)
+
+=== 2026-12-06 02:13:20 ===
+NOTE: src/EA_Image not found — PAL8 palettes are read natively (no EA-GM fallback)
+Morton: numpy-Decoder, Cross-check with reversebox

@@ -2,14 +2,14 @@
 """
 MOHF Audio Extractor v2
 Medal of Honor: Frontline — Xbox & PS2
-Benötigt: SX.EXE (EA Sound eXchange v3.01.01) + vgmstream-cli.exe
+Requires: SX.EXE (EA Sound eXchange v3.01.01) + vgmstream-cli.exe
 """
 
 import os, struct, shutil, subprocess, threading, tempfile, locale
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
-# ── Konstanten ────────────────────────────────────────────────────────────────
+# ── Constants ─────────────────────────────────────────────────────────────────
 
 AUDIO_EXTS = {'.abk', '.ast', '.asf', '.mus', '.mpf'}
 BG   = '#1a1a2e'
@@ -27,7 +27,7 @@ MONO = ('Consolas', 9)
 # path with an umlaut can leave stdout as None.
 TEXT_OUT = dict(text=True, encoding=locale.getencoding(), errors='replace')
 
-# ── Hilfsfunktionen ───────────────────────────────────────────────────────────
+# ── Helper functions ──────────────────────────────────────────────────────────
 
 def fmt_size(n):
     if n >= 1024*1024: return f"{n/1024/1024:.1f} MB"
@@ -38,12 +38,12 @@ def extract_bnkl(abk_path, out_bnk_path):
     with open(abk_path, 'rb') as f:
         data = f.read()
     if data[0:2] != b'AB' or data[2] not in (0x08, 0x09) or data[3] != 0x00:
-        return False, "Kein AEMS-Format"
+        return False, "Not AEMS format"
     modoff = struct.unpack_from('<I', data, 0x1C)[0]
     if modoff == 0 or modoff + 4 >= len(data):
-        return False, "Stream-Typ (kein BNKl)"
+        return False, "Stream type (no BNKl)"
     if data[modoff:modoff+4] != b'BNKl':
-        return False, "Kein BNKl"
+        return False, "No BNKl"
     with open(out_bnk_path, 'wb') as f:
         f.write(data[modoff:])
     return True, ""
@@ -79,7 +79,7 @@ def run_sx(sx_exe, input_path, output_dir, log):
         r = subprocess.run([sx_exe, '-wave', '-onetomany', fname],
                            capture_output=True, **TEXT_OUT, timeout=120, cwd=output_dir)
     except Exception as e:
-        log(f"    SX FEHLER: {e}")
+        log(f"    SX ERROR: {e}")
         if copied:
             try: os.remove(tmp)
             except Exception: pass
@@ -88,7 +88,7 @@ def run_sx(sx_exe, input_path, output_dir, log):
     renamed = 0
     for nf in sorted(after - before):
         if nf.lower().endswith('.wav'):
-            # Leere WAVs löschen (< 100 Bytes = nur WAV-Header, kein Audio)
+            # Delete empty WAVs (< 100 bytes = WAV header only, no audio)
             p = os.path.join(output_dir, nf)
             if os.path.getsize(p) < 100:
                 try: os.remove(p)
@@ -102,7 +102,7 @@ def run_sx(sx_exe, input_path, output_dir, log):
               if len(parts)==2 and parts[1].isdigit() else nf+'.wav')
         try:
             os.rename(src, dst)
-            # Leere WAV nach Umbenennung prüfen
+            # Check for an empty WAV after renaming
             if os.path.getsize(dst) < 100:
                 os.remove(dst)
             else:
@@ -142,7 +142,7 @@ def get_abk_version(abk_path):
 
 
 def scan_schl_offsets(ast_path):
-    """Scannt AST nach SCHl-Positionen. Überspringt Null-Padding zwischen Streams."""
+    """Scan an AST for SCHl positions. Skips null padding between streams."""
     SCHL = 0x5343486C
     offsets = []
     try:
@@ -154,9 +154,9 @@ def scan_schl_offsets(ast_path):
             block_id   = struct.unpack_from('>I', data, pos)[0]
             block_size = struct.unpack_from('<I', data, pos+4)[0]
 
-            # Null-Padding überspringen (Alignment zwischen Streams)
+            # Skip null padding (alignment between streams)
             if block_id == 0 and block_size == 0:
-                # Suche nächste Nicht-Null-Position (16-Byte-Alignment)
+                # Find the next non-null position (16-byte alignment)
                 skip = pos + 8
                 while skip + 4 <= size and struct.unpack_from('>I', data, skip)[0] == 0:
                     skip += 4
@@ -174,11 +174,11 @@ def scan_schl_offsets(ast_path):
 
 
 def split_and_convert_ast(sx_exe, vgm_exe, abk_path, ast_path, output_dir, log):
-    """Teilt eine multi-stream AST auf und konvertiert jeden Stream zu WAV."""
+    """Split a multi-stream AST and convert each stream to WAV."""
     offsets = scan_schl_offsets(ast_path)
 
     if not offsets:
-        log(f"    Keine SCHl-Blöcke — verarbeite als einzelnen Stream")
+        log(f"    No SCHl blocks — processing as a single stream")
         if vgm_exe:
             run_vgmstream(vgm_exe, ast_path, output_dir, log)
         else:
@@ -220,7 +220,7 @@ def split_and_convert_ast(sx_exe, vgm_exe, abk_path, ast_path, output_dir, log):
                     pass
 
     pairs = len(offsets) // 2
-    log(f"    → {converted} WAV(s) ({pairs} Stereo-Paare L+R)")
+    log(f"    → {converted} WAV(s) ({pairs} stereo pairs L+R)")
 
 
 def run_vgmstream_mpf(vgm_exe, mpf_path, mus_path, output_dir, log):
@@ -250,7 +250,7 @@ def run_vgmstream_mpf(vgm_exe, mpf_path, mus_path, output_dir, log):
         log(f"    → {num} WAV(s)")
 
 def level_from_mpf_name(mpf_name):
-    """'1_1M.mpf' → ('1', '1_1') oder None."""
+    """'1_1M.mpf' → ('1', '1_1') or None."""
     base = os.path.splitext(mpf_name)[0]
     if len(base) >= 4 and base[-1].upper() == 'M' and '_' in base:
         core = base[:-1]   # '1_1'
@@ -271,10 +271,10 @@ def scan_audio_dirs(root):
             result.append(dirpath)
     return result
 
-# ── Prozessierung ─────────────────────────────────────────────────────────────
+# ── Processing ────────────────────────────────────────────────────────────────
 
 def cleanup_empty_dirs(base_dir):
-    """Löscht leere Unterordner rekursiv (nach oben)."""
+    """Delete empty subfolders recursively (bottom-up)."""
     for dirpath, dirs, files in os.walk(base_dir, topdown=False):
         if dirpath == base_dir:
             continue
@@ -317,7 +317,7 @@ def process_dir(sx_exe, vgm_exe, src_dir, mpf_dir, data_root, out_base, log, pro
                 else:
                     run_sx(sx_exe, companion, out_dir, log)
             else:
-                log(f"  [SKIP]   {abk_file} — kein AST/ASF")
+                log(f"  [SKIP]   {abk_file} — no AST/ASF")
         else:
             tmp_bnk = os.path.join(out_dir, base_name + '.bnk')
             ok, err = extract_bnkl(abk_path, tmp_bnk)
@@ -347,7 +347,7 @@ def process_dir(sx_exe, vgm_exe, src_dir, mpf_dir, data_root, out_base, log, pro
         else:
             run_sx(sx_exe, a_path, out_dir, log)
 
-    # MPF-Suche: im Ordner selbst + optionaler MPF-Ordner
+    # MPF search: in the folder itself + optional MPF folder
     all_mpfs = [(os.path.join(src_dir, m), m) for m in mpfs]
     if mpf_dir and os.path.isdir(mpf_dir):
         for f in sorted(os.listdir(mpf_dir)):
@@ -375,23 +375,23 @@ def process_dir(sx_exe, vgm_exe, src_dir, mpf_dir, data_root, out_base, log, pro
         prog(f"{rel}/{mpf_file}", idx, total)
         mus_path = find_mus(mpf_file)
         if not mus_path:
-            log(f"  [HINWEIS] {mpf_file} — keine main.mus (MPF aus level.viv extrahieren)")
+            log(f"  [NOTE]   {mpf_file} — no main.mus (extract the MPF from level.viv)")
             continue
         if not vgm_exe:
-            log(f"  [SKIP]   {mpf_file} — vgmstream-cli fehlt")
+            log(f"  [SKIP]   {mpf_file} — vgmstream-cli missing")
             continue
-        out_dir = os.path.join(out_base, rel, 'Musik', os.path.splitext(mpf_file)[0])
+        out_dir = os.path.join(out_base, rel, 'Music', os.path.splitext(mpf_file)[0])
         os.makedirs(out_dir, exist_ok=True)
         log(f"  [MPF]    {mpf_file} → {os.path.basename(mus_path)}")
         run_vgmstream_mpf(vgm_exe, mpf_path, mus_path, out_dir, log)
 
-    # MUS ohne MPF
+    # MUS without MPF
     if muss and not all_mpfs:
         for mf in muss:
             mus_path = os.path.join(src_dir, mf)
-            out_dir  = os.path.join(out_base, rel, 'Musik', os.path.splitext(mf)[0])
+            out_dir  = os.path.join(out_base, rel, 'Music', os.path.splitext(mf)[0])
             os.makedirs(out_dir, exist_ok=True)
-            log(f"  [MUS]    {mf} (nur 1 Segment — MPF fehlt)")
+            log(f"  [MUS]    {mf} (only 1 segment — MPF missing)")
             run_sx(sx_exe, mus_path, out_dir, log)
 
 
@@ -421,15 +421,15 @@ class App(tk.Tk):
         tk.Label(hdr, text="v2 · Xbox · PS2", font=('Courier New',9), fg=DIM, bg=BG).pack(side='right')
         tk.Frame(self, height=1, bg=ACC).pack(fill='x', padx=18, pady=(2,10))
 
-        # Pfad-Felder
+        # Path fields
         pf = tk.Frame(self, bg=BG)
         pf.pack(fill='x', padx=18)
         rows = [
             ("SX.EXE",        self._sx_path,    self._browse_sx),
             ("vgmstream-cli", self._vgm_path,   self._browse_vgm),
-            ("DATA-Ordner",   self._data_root,  self._browse_data),
-            ("MPF-Ordner",    self._mpf_dir,    self._browse_mpf),
-            ("Ausgabe",       self._output_dir, self._browse_output),
+            ("DATA folder",   self._data_root,  self._browse_data),
+            ("MPF folder",    self._mpf_dir,    self._browse_mpf),
+            ("Output",        self._output_dir, self._browse_output),
         ]
         for i, (lbl, var, cmd) in enumerate(rows):
             tk.Label(pf, text=f"{lbl}:", font=MONO, fg=DIM, bg=BG,
@@ -446,11 +446,11 @@ class App(tk.Tk):
         # Scan
         sr = tk.Frame(self, bg=BG)
         sr.pack(fill='x', padx=18, pady=(8,4))
-        tk.Button(sr, text="🔍  Scannen", font=('Courier New',9,'bold'),
+        tk.Button(sr, text="🔍  Scan", font=('Courier New',9,'bold'),
             bg='#0f3460', fg=FG, activebackground='#1a4a80',
             relief='flat', bd=0, padx=14, pady=5, cursor='hand2',
             command=self._scan).pack(side='left')
-        tk.Label(sr, text="  Ordner wählen die verarbeitet werden sollen",
+        tk.Label(sr, text="  Select the folders to process",
             font=MONO, fg=DIM, bg=BG).pack(side='left', padx=8)
 
         # Treeview
@@ -469,9 +469,9 @@ class App(tk.Tk):
         tf.pack(fill='both', expand=True, padx=18, pady=(0,4))
         self._tree = ttk.Treeview(tf, style='Dark.Treeview',
             columns=('types','size'), show='tree headings', selectmode='none')
-        self._tree.heading('#0',    text='Ordner')
-        self._tree.heading('types', text='Dateitypen')
-        self._tree.heading('size',  text='Gesamt')
+        self._tree.heading('#0',    text='Folder')
+        self._tree.heading('types', text='File types')
+        self._tree.heading('size',  text='Total')
         self._tree.column('#0',    width=300, stretch=True)
         self._tree.column('types', width=220, anchor='w')
         self._tree.column('size',  width=80,  anchor='e', stretch=False)
@@ -481,17 +481,17 @@ class App(tk.Tk):
         vsb.pack(side='right', fill='y')
         self._tree.bind('<Button-1>', self._on_click)
 
-        # Auswahl-Buttons
+        # Selection buttons
         br = tk.Frame(self, bg=BG)
         br.pack(fill='x', padx=18, pady=(0,4))
-        for txt, cmd in [("☑ Alle", self._check_all), ("☐ Keine", self._check_none)]:
+        for txt, cmd in [("☑ All", self._check_all), ("☐ None", self._check_none)]:
             tk.Button(br, text=txt, font=MONO, bg=CARD, fg=DIM,
                 relief='flat', bd=0, padx=10, pady=3, cursor='hand2',
                 command=cmd).pack(side='left', padx=(0,4))
         self._sel_lbl = tk.Label(br, text="", font=MONO, fg=DIM, bg=BG)
         self._sel_lbl.pack(side='left', padx=8)
 
-        # Fortschritt
+        # Progress
         prf = tk.Frame(self, bg=BG)
         prf.pack(fill='x', padx=18, pady=(0,4))
         self._prog_lbl = tk.Label(prf, text="", font=MONO, fg=DIM, bg=BG, anchor='w')
@@ -512,7 +512,7 @@ class App(tk.Tk):
         # Start
         brf = tk.Frame(self, bg=BG)
         brf.pack(fill='x', padx=18, pady=(0,14))
-        self._btn = tk.Button(brf, text="▶  EXTRAHIEREN",
+        self._btn = tk.Button(brf, text="▶  EXTRACT",
             font=('Courier New',11,'bold'), bg=ACC, fg='white',
             activebackground='#c73652', relief='flat', bd=0,
             padx=22, pady=9, cursor='hand2', command=self._start)
@@ -524,24 +524,24 @@ class App(tk.Tk):
 
     def _browse_sx(self):
         p = filedialog.askopenfilename(title="SX.EXE",
-            filetypes=[("SX.EXE","sx.exe SX.EXE"),("Alle","*.*")])
+            filetypes=[("SX.EXE","sx.exe SX.EXE"),("All","*.*")])
         if p: self._sx_path.set(p)
 
     def _browse_vgm(self):
         p = filedialog.askopenfilename(title="vgmstream-cli.exe",
-            filetypes=[("EXE","*.exe"),("Alle","*.*")])
+            filetypes=[("EXE","*.exe"),("All","*.*")])
         if p: self._vgm_path.set(p)
 
     def _browse_data(self):
-        p = filedialog.askdirectory(title="DATA-Ordner (Spiel-Root)")
+        p = filedialog.askdirectory(title="DATA folder (game root)")
         if p: self._data_root.set(p); self._scan()
 
     def _browse_mpf(self):
-        p = filedialog.askdirectory(title="MPF-Ordner (optional, alle MPFs flach)")
+        p = filedialog.askdirectory(title="MPF folder (optional, all MPFs in one flat folder)")
         if p: self._mpf_dir.set(p)
 
     def _browse_output(self):
-        p = filedialog.askdirectory(title="Ausgabe-Ordner")
+        p = filedialog.askdirectory(title="Output folder")
         if p: self._output_dir.set(p)
 
     # ── Tree ──────────────────────────────────────────────────────────────────
@@ -579,7 +579,7 @@ class App(tk.Tk):
                     self._dir_nodes[key] = iid
                 parent_iid = self._dir_nodes['/'.join(parts[:depth+1])]
 
-        self._log_msg(f"Gefunden: {len(dirs)} Ordner mit Audio-Dateien")
+        self._log_msg(f"Found: {len(dirs)} folders with audio files")
         self._update_sel()
 
     def _on_click(self, event):
@@ -614,13 +614,13 @@ class App(tk.Tk):
         self._update_sel()
 
     def _update_sel(self):
-        # Nur Blatt-Ordner zählen (die mit Dateitypen-Anzeige)
+        # Count leaf folders only (the ones showing file types)
         leaf_checked = sum(1 for k, iid in self._dir_nodes.items()
                            if iid in self._checked and
                            self._tree.item(iid, 'values')[0])
-        self._sel_lbl.config(text=f"{leaf_checked} Ordner ausgewählt")
+        self._sel_lbl.config(text=f"{leaf_checked} folders selected")
 
-    # ── Log / Fortschritt ────────────────────────────────────────────────────
+    # ── Log / progress ───────────────────────────────────────────────────────
 
     def _log_msg(self, msg):
         def _do():
@@ -648,30 +648,30 @@ class App(tk.Tk):
         out  = self._output_dir.get().strip()
 
         if not sx or not os.path.isfile(sx):
-            messagebox.showerror("Fehler", "SX.EXE nicht gefunden"); return
+            messagebox.showerror("Error", "SX.EXE not found"); return
         if not data or not os.path.isdir(data):
-            messagebox.showerror("Fehler", "DATA-Ordner nicht gefunden"); return
+            messagebox.showerror("Error", "DATA folder not found"); return
         if not out:
-            messagebox.showerror("Fehler", "Ausgabe-Ordner fehlt"); return
+            messagebox.showerror("Error", "Output folder missing"); return
 
-        # Ausgewählte Leaf-Ordner
+        # Selected leaf folders
         iid_to_path = {v: os.path.join(data, k.replace('/', os.sep))
                        for k, v in self._dir_nodes.items()}
         selected = sorted(p for iid, p in iid_to_path.items()
                           if iid in self._checked and os.path.isdir(p)
-                          and self._tree.item(iid,'values')[0])  # nur Blätter
+                          and self._tree.item(iid,'values')[0])  # leaves only
 
         if not selected:
-            messagebox.showwarning("Hinweis", "Keine Ordner ausgewählt"); return
+            messagebox.showwarning("Note", "No folders selected"); return
 
         vgm_exe = vgm if vgm and os.path.isfile(vgm) else None
         mpf_dir = mpf if mpf and os.path.isdir(mpf) else None
         if not vgm_exe:
-            self._log_msg("Hinweis: vgmstream-cli fehlt — ASF/MPF mit SX verarbeitet")
+            self._log_msg("Note: vgmstream-cli missing — ASF/MPF processed with SX")
 
         os.makedirs(out, exist_ok=True)
         self._running = True
-        self._btn.config(state='disabled', text='⏳ Läuft…')
+        self._btn.config(state='disabled', text='⏳ Running…')
         self._status.config(text='')
         self._progress['value'] = 0
 
@@ -690,14 +690,14 @@ class App(tk.Tk):
                     lambda lbl, c, t, i=idx, td=total:
                         self._set_prog(lbl, i*100+c, td*100)
                 )
-            self._log_msg("\n✓ Fertig!")
+            self._log_msg("\n✓ Done!")
             cleanup_empty_dirs(out_base)
-            self.after(0, lambda: self._status.config(text="✓ Fertig!"))
+            self.after(0, lambda: self._status.config(text="✓ Done!"))
         except Exception as e:
-            self._log_msg(f"\nFEHLER: {e}")
+            self._log_msg(f"\nERROR: {e}")
         finally:
             self._running = False
-            self.after(0, lambda: self._btn.config(state='normal', text='▶  EXTRAHIEREN'))
+            self.after(0, lambda: self._btn.config(state='normal', text='▶  EXTRACT'))
             self.after(0, lambda: self._progress.config(value=100))
 
 
