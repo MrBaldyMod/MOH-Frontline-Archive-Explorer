@@ -3,12 +3,14 @@
 //
 //      File: mohf_xsh.bt
 //   Authors: Sten
-//   Version: 0.2.0
+//   Version: 0.3.0
 //   Purpose: Medal of Honor Frontline - XSH Xbox Standalone Texture
 //  Category: Game
 // File Mask: *.xsh
 //  ID Bytes: 53 48 50 58
 //   History:
+//     0.3.0  2026-12-06  +0x7F high nibble = mip count (EA FSH entry byte 15); mips sit
+//                        between base image and palette. Verified on 1_1_Uboat_bobbing.msh.
 //     0.2.0  2026-05-25  Added DXT1 (fmt=96) confirmed via j1_1_pg1.xsh (1024x512).
 //                        All 4 pixel formats now verified.
 //     0.1.0  2026-05-25  Initial, fmt=123/125 only.
@@ -26,11 +28,16 @@
 //     [+0x70] PixelFormat ubyte    = pixel format (see below)
 //     [+0x71] Unknown1    ubyte
 //     [+0x72] Unknown2    ubyte    = log2(width) or dimension hint
-//     [+0x73] MipLevels   ubyte    = 0 (single mip)
+//     [+0x73] Unknown3b   ubyte    = 0 (was assumed MipLevels; also 0 on mipped textures)
 //     [+0x74] Width       uint16   = pixel width
 //     [+0x76] Height      uint16   = pixel height
 //     [+0x78] Unknown3    uint32
-//     [+0x7C] Unknown4    uint32
+//     [+0x7C] Unknown4    ubyte[3]
+//     [+0x7F] MipFlags    ubyte    high nibble = extra mip levels (VERIFIED on
+//             1_1_Uboat_bobbing.msh: 0x40 on 128x128, 0x30 on 64x64; 0 elsewhere so far).
+//             Mip i (1..n) is (W>>i)*(H>>i) pixels, stored after the base image;
+//             for PAL8 the palette attachment (id 0x2A) follows the last mip after
+//             zero padding. The MSH material +0x6C holds the level count (base+mips).
 //
 //   Pixel formats:
 //     96  = DXT1 (no alpha)  - Xbox compressed, data = W*H/2 bytes
@@ -60,11 +67,12 @@ typedef struct {
     ubyte   PixelFormat     ;  // 96=DXT1, 97=DXT3, 123=PAL8 swizzled, 125=BGRA8888 swizzled
     ubyte   Unknown1;
     ubyte   Unknown2        ;  // log2(width) hint for swizzle
-    ubyte   MipLevels       ;  // 0 = single mip level
+    ubyte   Unknown3b       ;  // 0 even on mipped textures (not MipLevels)
     uint16  Width           ;  // Pixel width
     uint16  Height          ;  // Pixel height
     uint32  Unknown3;
-    uint32  Unknown4;
+    ubyte   Unknown4[3];
+    ubyte   MipFlags        ;  // high nibble = extra mip levels (verified, see FORMAT)
 } SHPX_HEADER ;  // SHPX standalone texture header, 128 bytes
 
 SHPX_HEADER Header;
@@ -80,8 +88,23 @@ else                                pix_size = FileSize() - 0x80;
 byte PixelData[pix_size]
     ;  // Pixel data. See format notes for decoding.
 
-if (Header.PixelFormat == 123 && FileSize() > 0x80 + pix_size) {
-    byte PaletteData[FileSize() - 0x80 - pix_size]
+// Mip chain (PAL8 verified; BGRA8888 assumed to follow the same rule, unverified)
+local uint32 mip_count = Header.MipFlags >> 4;
+local uint32 mip_size = 0;
+local uint32 mi, mw, mh;
+for (mi = 1; mi <= mip_count; mi++) {
+    mw = Header.Width >> mi;  if (mw < 1) mw = 1;
+    mh = Header.Height >> mi; if (mh < 1) mh = 1;
+    if      (Header.PixelFormat == 125) mip_size += mw * mh * 4;
+    else if (Header.PixelFormat == 123) mip_size += mw * mh;
+}
+if (mip_size > 0 && 0x80 + pix_size + mip_size <= FileSize()) {
+    byte MipData[mip_size];  // extra mip levels, largest first
+}
+else mip_size = 0;
+
+if (Header.PixelFormat == 123 && FileSize() > 0x80 + pix_size + mip_size) {
+    byte PaletteData[FileSize() - 0x80 - pix_size - mip_size]
         ;  // 256 BGRA8888 palette + possible dir-entry header (PAL8 only)
 }
 
@@ -98,3 +121,4 @@ Printf("Size:     %d bytes\n", Header.FileSize);
 Printf("Format:   %d (%s)\n", Header.PixelFormat, fmt_name);
 Printf("Dims:     %d x %d\n", Header.Width, Header.Height);
 Printf("PixData:  %d bytes at offset 0x80\n", pix_size);
+Printf("Mips:     %d extra levels (%d bytes)\n", mip_count, mip_size);

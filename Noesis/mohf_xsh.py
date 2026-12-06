@@ -146,7 +146,11 @@ def shpxToTexture(blob, name):
         if po + n > len(blob):
             print("SHPX {}: PAL8 data truncated".format(name))
             return None
-        pal = shpxPalette(blob, po + n)
+        # +0x7F high nibble = extra mip levels (EA FSH entry byte 15); they sit
+        # between the base image and the palette (verified: 1_1_Uboat_bobbing.msh)
+        mips = blob[0x7F] >> 4
+        palAt = po + n + sum(max(1, w >> i) * max(1, h >> i) for i in range(1, mips + 1))
+        pal = shpxPalette(blob, palAt)
         if pal is None:
             print("SHPX {}: palette (0x2A attachment) not found".format(name))
             return None
