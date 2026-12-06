@@ -8,6 +8,9 @@ Controls:
   LMB drag = rotate    RMB drag = pan    Scroll = zoom
   R = reset   T = top   F = front   I = iso
   G = CPT-Geometrie laden   A = ART.cpt Texturen laden   M = MSH/MPK laden
+  Tab/Shift+Tab = select texture (tinted yellow)
+  B/Shift+B = cycle its render mode (auto, opaque, cutout, blend, blend+test, additive)
+  Backspace = all textures back to the best guess
   ESC = quit
 """
 import struct, os, sys, math, ctypes, datetime as _dt
@@ -40,9 +43,9 @@ except ImportError as e:
 # EA-GM optional — lege src/ (EA-Graphics-Manager) neben den Viewer
 try:
     from src.EA_Image.ea_image_main import EAImage as _; del _
-    print("EA-GM verfügbar (alle PAL8 Texturen aktiv)")
+    print("EA-GM available (all PAL8 textures active)")
 except ImportError:
-    print("HINWEIS: src/EA_Image nicht gefunden — PAL8-Paletten werden nativ gelesen (kein EA-GM-Fallback)")
+    print("NOTE: src/EA_Image not found — PAL8 palettes are read natively (no EA-GM fallback)")
 
 # ── Binary helpers ─────────────────────────────────────────────────────────────
 def u32(d, o): return struct.unpack_from('<I', d, o)[0] if o+4 <= len(d) else 0
@@ -112,7 +115,7 @@ def _morton_selfcheck():
     try:
         from reversebox.image.swizzling import swizzle_morton as _rb
     except ImportError:
-        print("Morton: numpy-Decoder (reversebox nicht installiert, kein Abgleich)")
+        print("Morton: numpy-Decoder (reversebox not installed)")
         return
     rng = np.random.default_rng(0)
     for w, h, bpp, bw, bh in ((64,64,32,1,1), (64,32,8,1,1), (32,128,32,1,1), (64,64,4,4,4)):
@@ -121,10 +124,10 @@ def _morton_selfcheck():
         for ours, theirs in ((unswizzle_morton, _rb.unswizzle_morton),
                              (swizzle_morton, _rb.swizzle_morton)):
             if ours(d, w, h, bpp, bw, bh) != bytes(theirs(d, w, h, bpp, bw, bh)):
-                print(f"WARNUNG: Morton-Abgleich mit reversebox fehlgeschlagen "
+                print(f"WARNING: Morton alignment with reversebox failed "
                       f"({ours.__name__} {w}x{h} bpp={bpp} block={bw}x{bh})")
                 return
-    print("Morton: numpy-Decoder, Abgleich mit reversebox OK")
+    print("Morton: numpy-Decoder, Cross-check with reversebox")
 
 _morton_selfcheck()
 
@@ -157,7 +160,8 @@ def decode_shpx(blob):
         pix = np.frombuffer(raw, dtype=np.uint8).reshape(n, 4)
         arr = np.zeros((h, w, 4), dtype=np.uint8)
         arr[np.arange(n)//w, np.arange(n)%w] = pix[:, [2,1,0,3]]
-        arr[:,:,3] = 255
+        # Alpha is kept as stored (Bullethole.xsh: 0..147); the draw pass picks
+        # opaque/cutout/blend from the alpha content (see classify_alpha)
         return w, h, arr
 
     elif fmt == 123:  # PAL8 Morton — Palette nativ, EA-GM als Fallback
@@ -215,6 +219,18 @@ def _pal8_to_rgba(idx_data, w, h, pal_raw):
     order = [0,1,2,3] if int(pal[:,:3].max()) == 0 else [2,1,0,3]
     return pal[np.clip(pix, 0, n_colors-1).reshape(h, w)][:,:,order].copy().astype(np.uint8)
 
+def classify_alpha(arr):
+    """Render mode from the texture's own alpha channel. No blend flag was
+    found in SHPX (bytes 0x08-0x6F identical in every block).
+    Used for ART/XSH textures; MSH materials use msh_render_mode instead.
+      'opaque' all alpha 255         -> no blend, no alpha test
+      'cutout' alpha only 0 or 255   -> alpha test, depth write
+      'blend'  graded alpha          -> alpha blend, no test, no depth write"""
+    a = arr[:,:,3]
+    if a.min() == 255: return 'opaque'
+    if np.all((a == 0) | (a == 255)): return 'cutout'
+    return 'blend'
+
 # ── NV2A Tristrip-Decoder ──────────────────────────────────────────────────────
 def decode_nv2a(idx, vc):
     tris=[]; s=[]
@@ -246,7 +262,7 @@ def load_art_textures(art_path):
             r = decode_shpx(d[np_:np_+sz])
             if r: textures[idx] = r
         p = np_+4; idx += 1
-    print(f"  ART.cpt: {idx} SHPX, {len(textures)} dekodiert")
+    print(f"  ART.cpt: {idx} SHPX, {len(textures)} decoded")
     return textures
 
 # ── Desc→ART-SHPX Mapping ─────────────────────────────────────────────────────
@@ -363,7 +379,7 @@ def load_geometry(cpt_paths, mapping):
         fn=np.cross(e1,e2); l=np.linalg.norm(fn,axis=1,keepdims=True); l[l==0]=1; fn/=l
         np.add.at(vn,T[:,0],fn); np.add.at(vn,T[:,1],fn); np.add.at(vn,T[:,2],fn)
         l2=np.linalg.norm(vn,axis=1,keepdims=True); l2[l2==0]=1; vn/=l2
-    print(f"  Gesamt: {len(V)}v {len(T)}t")
+    print(f"  Total: {len(V)}v {len(T)}t")
     return V,UV,T,TT,vn.astype(np.float32)
 
 # ── File dialogs ───────────────────────────────────────────────────────────────
@@ -428,8 +444,24 @@ def load_msh_file(path):
     d = read_file(path)
     return load_msh_block(d, 0)
 
-def load_msh_textures(d, base=0):
-    """Lädt embedded SHPX Texturen aus MSH/MPK Block. Gibt {mesh_idx: (w,h,arr)} zurück."""
+def msh_render_mode(d, mat_abs, arr):
+    """Render mode of an MSH material. UNVERIFIED hypothesis from 5 files,
+    checked against in-game rendering on 3 materials:
+      +0x74 == 0       -> opaque, alpha ignored. 1_1mustangP47 (alpha-0 texels
+                          render solid in-game) and crate (fully opaque).
+      alpha all 255    -> opaque (cutout/blend would look the same).
+      +0x3C bit 31 set -> cutout. Field_Phone_1_1 mesh 6 (graded alpha, but
+                          cutout in-game); 9mm mesh 1 (alpha 0/255, not checked).
+      +0x3C bit 31 clr -> blend. FieldSurgeonPack mesh 3 (+0x3C = 0x40030001).
+    +0x48 (0xC vs 8) separates these cases equally well; the log prints both."""
+    if u32(d, mat_abs+0x74) == 0: return 'opaque'
+    if classify_alpha(arr) == 'opaque': return 'opaque'
+    return 'cutout' if u32(d, mat_abs+0x3c) & 0x80000000 else 'blend'
+
+def load_msh_textures(d, base=0, modes=None):
+    """Lädt embedded SHPX Texturen aus MSH/MPK Block. Gibt {mesh_idx: (w,h,arr)} zurück.
+    If modes is a dict, mesh_idx -> render mode from the material (msh_render_mode)
+    is stored in it."""
     textures = {}
     mesh_table_off = u32(d, base+0x18)
     mesh_cnt       = u32(d, base+0x1c)
@@ -447,7 +479,15 @@ def load_msh_textures(d, base=0):
             sz = u32(d, shpx_base+4)
             if sz > 0 and shpx_base+sz <= len(d):
                 r = decode_shpx(d[shpx_base:shpx_base+sz])
-                if r: textures[mi] = r
+                if r:
+                    textures[mi] = r
+                    rm = msh_render_mode(d, mat_abs, r[2])
+                    if modes is not None: modes[mi] = rm
+                    # Research aid (unverified): candidate render-state fields,
+                    # to correlate with in-game rendering over more files
+                    print(f"    mesh {mi}: {r[0]}x{r[1]} alpha={classify_alpha(r[2])} render={rm} "
+                          f"mat+3C={u32(d,mat_abs+0x3c):08x} +48={u32(d,mat_abs+0x48):x} "
+                          f"+74={u32(d,mat_abs+0x74)}")
     return textures
 
 def load_mpk_file(path):
@@ -507,7 +547,11 @@ def ask_files(title, ft=None):
 class App:
     def __init__(self):
         self.verts=self.uvs=self.tris=self.tri_tex=self.normals=None
-        self.gl_tex={}; self.art_data={}
+        self.gl_tex={}; self.art_data={}; self.tex_mode={}
+        self.mode_override={}  # tex idx -> render mode from file data (MSH +0x74)
+        self.user_mode={}      # tex idx -> render mode chosen with B (beats the guess)
+        self.sel=None          # texture selected with Tab (tinted), None = none
+        self.title_base="MOHF Viewer"
         self.rot_x=-45.0; self.rot_y=20.0; self.pan_x=0.0; self.pan_y=0.0; self.zoom=1.0
         self.center=np.zeros(3); self.scale=1.0; self.is_msh=False
         self.mb_l=self.mb_r=False; self.last_pos=(0,0)
@@ -537,7 +581,51 @@ class App:
             glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_REPEAT)
             glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,np.flipud(arr).tobytes())
             glGenerateMipmap(GL_TEXTURE_2D); self.gl_tex[idx]=tid
-        print(f"  {len(self.gl_tex)} GL-Texturen hochgeladen")
+        self.tex_mode={idx:self.mode_override.get(idx) or classify_alpha(arr)
+                       for idx,(w,h,arr) in self.art_data.items()}
+        self.user_mode={}; self.sel=None
+        counts={m:list(self.tex_mode.values()).count(m) for m in ('opaque','cutout','blend')}
+        print(f"  {len(self.gl_tex)} GL Textures Uploaded ({counts['opaque']} opaque, "
+              f"{counts['cutout']} cutout, {counts['blend']} blend)")
+
+    # ── Manual render modes (Tab = select texture, B = cycle its mode) ──
+    # Best guess on load (tex_mode); B overrides it per texture, 'auto' returns to it.
+    MODES = ('opaque', 'cutout', 'blend', 'blend+test', 'additive')
+
+    def eff_mode(self, tx):
+        return self.user_mode.get(tx) or self.tex_mode.get(tx, 'opaque')
+
+    def selectable(self):
+        if self.tri_tex is None: return []
+        return sorted(set(int(t) for t in np.unique(self.tri_tex)) & set(self.gl_tex))
+
+    def cycle_sel(self, step):
+        """Tab: none -> first texture -> ... -> last -> none."""
+        ids = self.selectable()
+        if not ids: self.sel = None; return
+        order = [None] + ids
+        i = order.index(self.sel) if self.sel in order else 0
+        self.sel = order[(i + step) % len(order)]
+
+    def cycle_mode(self, step):
+        """B: auto -> opaque -> cutout -> blend -> blend+test -> additive -> auto."""
+        if self.sel is None: return
+        order = [None] + list(self.MODES)
+        cur = self.user_mode.get(self.sel)
+        new = order[(order.index(cur) + step) % len(order)]
+        if new is None: self.user_mode.pop(self.sel, None)
+        else:           self.user_mode[self.sel] = new
+        print(f"  tex {self.sel}: {self.eff_mode(self.sel)} "
+              f"({'manual' if new else 'auto, guess=' + self.tex_mode.get(self.sel, 'opaque')})")
+
+    def title(self):
+        if self.sel is None:
+            hint = "  |  Tab = select texture" if self.selectable() else ""
+            return self.title_base + hint
+        src = 'manual' if self.sel in self.user_mode else 'auto'
+        w, h, _ = self.art_data[self.sel]
+        return (f"{self.title_base}  |  tex {self.sel} ({w}x{h}): {self.eff_mode(self.sel)} "
+                f"[{src}]  B/Shift+B = mode  Backspace = reset all")
 
     def set_geo(self,V,UV,T,TT,N):
         self.verts=V; self.uvs=UV; self.tris=T; self.tri_tex=TT; self.normals=N
@@ -548,7 +636,7 @@ class App:
         self.scale=1.0/max(horiz,1e-6)
         self.rot_x=-45; self.rot_y=20; self.pan_x=self.pan_y=0; self.zoom=1.0
         self.vbo=self.ibo=None
-        print(f"  Level-Radius: {self.radius:.1f} units")
+        print(f"  Level Radius: {self.radius:.1f} units")
 
     def draw(self):
         glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT)
@@ -576,16 +664,17 @@ class App:
             glEnableClientState(GL_TEXTURE_COORD_ARRAY)
             from collections import defaultdict
 
-            # Transparenz-Check: Alpha-only Texturen (art_data RGB=0)
-            def is_transparent(tx):
-                if tx not in self.art_data: return False
-                w2,h2,arr=self.art_data[tx]
-                return int(arr[:,:,:3].max())==0
+            # Render mode per texture: manual (B) or best guess (tex_mode);
+            # groups without a texture draw opaque
+            mode = self.eff_mode
 
             groups=defaultdict(list)
             for ti,tx in enumerate(self.tri_tex): groups[tx].append(ti)
 
             def render_group(tx, tlist):
+                # Selected texture (Tab) is tinted yellow so it can be found
+                if tx == self.sel: glColor3f(1,1,0.35)
+                else:              glColor3f(1,1,1)
                 glBindTexture(GL_TEXTURE_2D, self.gl_tex.get(tx,0))
                 tri_arr=self.tris[tlist].flatten()
                 vd=self.verts[tri_arr].astype(np.float32)
@@ -596,18 +685,29 @@ class App:
                 glTexCoordPointer(2,GL_FLOAT,0,ud.tobytes())
                 glDrawArrays(GL_TRIANGLES,0,len(tri_arr))
 
-            # Pass 1: opake Texturen (Z-Buffer schreiben)
-            glDepthMask(GL_TRUE)
+            # Pass 1: opaque (no blend, no test) and cutout (alpha test), Z-write on
+            glDepthMask(GL_TRUE); glDisable(GL_BLEND)
             for tx,tlist in groups.items():
-                if not is_transparent(tx):
-                    render_group(tx, tlist)
+                m = mode(tx)
+                if m not in ('opaque', 'cutout'): continue
+                if m == 'cutout': glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.5)
+                else:             glDisable(GL_ALPHA_TEST)
+                render_group(tx, tlist)
 
-            # Pass 2: transparente Texturen (kein Z-Buffer schreiben)
-            glDepthMask(GL_FALSE)
+            # Pass 2: blended modes, no Z-write
+            #   blend      = alpha blend, no test   (Noesis "Alpha (no test)")
+            #   blend+test = alpha blend + test >0.1 (Noesis "Alpha + alpha test")
+            #   additive   = src*alpha + dst
+            glEnable(GL_BLEND); glDepthMask(GL_FALSE)
             for tx,tlist in groups.items():
-                if is_transparent(tx):
-                    render_group(tx, tlist)
-            glDepthMask(GL_TRUE)
+                m = mode(tx)
+                if m not in ('blend', 'blend+test', 'additive'): continue
+                if m == 'blend+test': glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.1)
+                else:                 glDisable(GL_ALPHA_TEST)
+                glBlendFunc(GL_SRC_ALPHA, GL_ONE if m == 'additive' else GL_ONE_MINUS_SRC_ALPHA)
+                render_group(tx, tlist)
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+            glDisable(GL_ALPHA_TEST); glDepthMask(GL_TRUE); glColor3f(1,1,1)
 
             glDisableClientState(GL_VERTEX_ARRAY)
             glDisableClientState(GL_NORMAL_ARRAY)
@@ -627,7 +727,7 @@ app=App()
 def _reload_geo():
     if not app.cpt_paths: return
     if app.art_path and os.path.exists(app.art_path):
-        print("  Baue Mapping..."); m=build_mapping(app.cpt_paths,app.art_path)
+        print("  Build Mapping..."); m=build_mapping(app.cpt_paths,app.art_path)
     else:
         m={}
     r=load_geometry(app.cpt_paths,m)
@@ -654,6 +754,15 @@ def cb_key(win,key,sc,act,mod):
     elif key==glfw.KEY_A: app.pending='art'
     elif key==glfw.KEY_M: app.pending='msh'
     elif key==glfw.KEY_X: app.pending='xsh'
+    elif key in (glfw.KEY_TAB, glfw.KEY_B, glfw.KEY_BACKSPACE):
+        back = -1 if mod & glfw.MOD_SHIFT else 1
+        if key==glfw.KEY_TAB: app.cycle_sel(back)
+        elif key==glfw.KEY_B: app.cycle_mode(back)
+        else: app.user_mode={}; print("  Render modes reset to best guess")
+        glfw.set_window_title(win, app.title())
+
+def set_title(win, base):
+    app.title_base=base; glfw.set_window_title(win, app.title())
 
 def main():
     if not glfw.init(): sys.exit(1)
@@ -668,7 +777,7 @@ def main():
     glfw.set_scroll_callback(win,cb_scroll)
     glfw.set_key_callback(win,cb_key)
     app.setup_gl()
-    print("MOHF Viewer  |  G=Geo  A=ART.cpt  M=MSH/MPK  X=XSH  R=Reset  T=Top  F=Front  ESC=Quit")
+    print("MOHF Viewer  |  G=Geo  A=ART.cpt  M=MSH/MPK  X=XSH  R=Reset  T=Top  F=Front  Tab/B=Render-Mode  ESC=Quit")
 
     while not glfw.window_should_close(win):
         glfw.poll_events()
@@ -676,26 +785,26 @@ def main():
             kind=app.pending; app.pending=None
             try:
                 if kind=='geo':
-                    paths=ask_files('CPT-Dateien',[('CPT','*.cpt'),('Alle','*.*')])
+                    paths=ask_files('CPT Files',[('CPT','*.cpt'),('All','*.*')])
                     if paths:
                         app.cpt_paths=sorted(paths)
-                        print(f"Lade {len(app.cpt_paths)} CPTs..."); _reload_geo()
+                        print(f"Load {len(app.cpt_paths)} CPTs..."); _reload_geo()
                         if app.verts is not None:
-                            glfw.set_window_title(win,f"MOHF Viewer [{len(app.verts)}v {len(app.tris)}t]")
+                            set_title(win,f"MOHF Viewer [{len(app.verts)}v {len(app.tris)}t]")
                 elif kind=='art':
-                    path=ask_file('ART.cpt laden',[('CPT','*.cpt'),('Alle','*.*')])
+                    path=ask_file('Load ART.cpt',[('CPT','*.cpt'),('All','*.*')])
                     if path:
                         app.art_path=path
-                        print(f"Lade Texturen aus {os.path.basename(path)}...")
-                        app.art_data=load_art_textures(path)
+                        print(f"Load Textures {os.path.basename(path)}...")
+                        app.art_data=load_art_textures(path); app.mode_override={}
                         app.upload_textures()
                         if app.cpt_paths:
                             print("  Rebuild Mapping..."); _reload_geo()
                 elif kind=='msh':
-                    paths=ask_files('MSH/MPK Dateien',[('MSH/MPK','*.msh *.mpk'),('Alle','*.*')])
+                    paths=ask_files('MSH/MPK Files',[('MSH/MPK','*.msh *.mpk'),('Alle','*.*')])
                     if paths:
                         all_v=[]; all_uv=[]; all_t=[]; all_tt=[]; voff=0
-                        msh_tex_data={}; tex_offset=0
+                        msh_tex_data={}; msh_modes={}; tex_offset=0
                         for path in paths:
                             d=read_file(path)
                             ext=os.path.splitext(path)[1].lower()
@@ -714,9 +823,12 @@ def main():
                                 all_t.append(T+voff)
                                 all_tt.extend([ti+tex_offset for ti in TT])
                                 # Texturen laden
-                                texs=load_msh_textures(d_,base)
+                                modes={}
+                                texs=load_msh_textures(d_,base,modes)
                                 for mi,(w,h,arr) in texs.items():
                                     msh_tex_data[mi+tex_offset]=(w,h,arr)
+                                for mi,m in modes.items():
+                                    msh_modes[mi+tex_offset]=m
                                 tex_offset+=len(mh) if mh else 1
                                 voff+=len(V)
                             print(f"  {os.path.basename(path)}: {voff}v")
@@ -733,13 +845,13 @@ def main():
                             app.is_msh=True
                             # Texturen hochladen
                             if msh_tex_data:
-                                app.art_data=msh_tex_data
+                                app.art_data=msh_tex_data; app.mode_override=msh_modes
                                 app.upload_textures()
-                                print(f"  {len(msh_tex_data)} Texturen geladen")
-                            glfw.set_window_title(win,f"MOHF Viewer MSH [{len(V)}v {len(T)}t]")
-                            print(f"  Gesamt: {len(V)}v {len(T)}t")
+                                print(f"  {len(msh_tex_data)} Textures loaded")
+                            set_title(win,f"MOHF Viewer MSH [{len(V)}v {len(T)}t]")
+                            print(f"  Total: {len(V)}v {len(T)}t")
                 elif kind=='xsh':
-                    path=ask_file('XSH Textur',[('XSH','*.xsh'),('Alle','*.*')])
+                    path=ask_file('XSH Texture',[('XSH','*.xsh'),('All','*.*')])
                     r=load_xsh_file(path) if path else None
                     if r:
                         w,h,arr=r; a=w/max(w,h); b=h/max(w,h)
@@ -750,10 +862,10 @@ def main():
                         N=np.tile(np.array([0,0,1],dtype=np.float32),(4,1))
                         app.set_geo(V,UV,T,np.zeros(2,dtype=np.int32),N); app.is_msh=True
                         app.rot_x=app.rot_y=0
-                        app.art_data={0:r}; app.upload_textures()
-                        glfw.set_window_title(win,f"MOHF Viewer XSH [{os.path.basename(path)} {w}x{h}]")
+                        app.art_data={0:r}; app.mode_override={}; app.upload_textures()
+                        set_title(win,f"MOHF Viewer XSH [{os.path.basename(path)} {w}x{h}]")
             except Exception as e:
-                import traceback; traceback.print_exc(); print(f"Fehler: {e}")
+                import traceback; traceback.print_exc(); print(f"Error: {e}")
         app.draw(); glfw.swap_buffers(win)
     glfw.terminate()
 
