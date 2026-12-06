@@ -112,7 +112,14 @@
 //                       sign11(x) = x>=0x400 ? (x-0x800)/1023 : x/1023
 //                       sign10(x) = x>=0x200 ? (x-0x400)/ 511 : x/ 511
 //                       Verified: 25 files, 7676 verts, all mag≈1.000
-//   [+16]  uint32  VertexColor   (RGBA8; 0xFFFFFFFF = white/opaque in observed files)
+//   [+16]  uint32  VertexColor   4 bytes, alpha last (0xFF in all observed files).
+//                       Not always white: Field_Phone_1_1.msh and 1_1_Uboat_bobbing.msh
+//                       carry grey shades on textured meshes (looks like baked lighting,
+//                       unverified) and the only color of untextured meshes (empty
+//                       material, all UVs one value): Field_Phone_1_1 mesh 4 = 23 1A 36 FF,
+//                       near-black, consistent with it looking black in-game (not checked closely).
+//                       Channel order UNVERIFIED: the viewer assumes Xbox D3DCOLOR
+//                       (bytes B,G,R,A); grey values can't tell BGRA from RGBA.
 //   [+20]  float2  UV (ST)
 //
 // INDEX FORMAT:
@@ -183,7 +190,7 @@ typedef struct {
     uint32  PackedNormal    <format=hex,
                              comment="Xbox NORMPACKED3: X=bits[10:0]/1023 (11-bit signed), Y=bits[21:11]/1023 (11-bit signed), Z=bits[31:22]/511 (10-bit signed). Use script: nx=sign11(v&0x7FF), ny=sign11((v>>11)&0x7FF), nz=sign10((v>>22)&0x3FF)">;
     uint32  VertexColor     <format=hex,
-                             comment="RGBA8 vertex color; 0xFFFFFFFF = white/opaque">;
+                             comment="Vertex color, alpha last; channel order unverified (viewer assumes D3DCOLOR B,G,R,A). Only color of untextured meshes">;
     float U, V;
 } MSH_VERTEX <size=28, read=ReadMshVertex>;
 

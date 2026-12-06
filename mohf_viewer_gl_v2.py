@@ -12,6 +12,7 @@ Controls:
   Tab/Shift+Tab = select texture (tinted yellow)
   B/Shift+B = cycle its render mode (auto, opaque, cutout, blend, blend+test, additive)
   Backspace = all textures back to the best guess
+  H = hide/show the info overlay (file info + hotkeys, top left)
   ESC = quit
 """
 import struct, os, sys, math, ctypes, datetime as _dt
@@ -23,10 +24,12 @@ class _Log:
         self.f = open(lp, "a", encoding="utf-8")
         # Under pythonw.exe sys.__stdout__ is None -> write to the log file only
         self.s = sys.__stdout__
+        self.cap = None   # list while a load runs: its output becomes the overlay info
         self.f.write(f"\n=== " + _dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S") + " ===\n")
     def write(self, s):
         if self.s is not None: self.s.write(s); self.s.flush()
         self.f.write(s); self.f.flush()
+        if self.cap is not None: self.cap.append(s)
     def flush(self): pass
 sys.stdout = sys.stderr = _Log()
 
@@ -34,7 +37,7 @@ try:
     import glfw
     from OpenGL.GL import *
     from OpenGL.GLU import *
-    from PIL import Image
+    from PIL import Image, ImageDraw, ImageFont
 except ImportError as e:
     print(f"Missing: {e}")
     print("py -3.13 -m pip install -r requirements.txt")
@@ -167,7 +170,12 @@ def decode_shpx(blob):
 
     elif fmt == 123:  # PAL8 Morton — palette read natively, EA-GM as fallback
         if po + n > len(blob): return None
-        pal_raw = _shpx_palette(blob, po + n)
+        # +0x7F high nibble = number of extra mip levels (EA FSH entry header byte 15).
+        # They follow the base image, the palette comes after them. Verified on
+        # 1_1_Uboat_bobbing.msh (128x128 with 4 mips, 64x64 with 3); 0 elsewhere so far.
+        mips = blob[0x7F] >> 4
+        pal_at = po + n + sum(max(1, w >> i) * max(1, h >> i) for i in range(1, mips + 1))
+        pal_raw = _shpx_palette(blob, pal_at)
         if pal_raw is not None:
             return w, h, _pal8_to_rgba(blob[po:po+n], w, h, pal_raw)
         if not _EAGM_AVAILABLE: return None
@@ -336,8 +344,10 @@ def build_mapping(cpt_paths, art_path):
 # ── Load CPT geometry + UVs ────────────────────────────────────────────────────
 def load_geometry(cpt_paths, mapping):
     all_verts=[]; all_uvs=[]; all_tris=[]; all_tt=[]; voff=0
+    nfiles=0
     for ci, path in enumerate(sorted(cpt_paths)):
         if not os.path.exists(path): continue
+        t_start=len(all_tris)
         d=read_file(path)
         shpx_base=d.find(b'SHPX'); shpx_base=shpx_base if shpx_base>0 else len(d)
         vtx0=u32(d,0x4c); ib0=u32(d,0x50); vc0=(ib0-vtx0)//28
@@ -370,7 +380,7 @@ def load_geometry(cpt_paths, mapping):
                 if a<vc2 and b<vc2 and c<vc2:
                     all_tris.append([a+voff,b+voff,c+voff]); all_tt.append(ti)
             voff+=vc2; nv+=vc2; di+=1; pos=((ip2+ic2*2+15)&~15)+8
-        print(f"  {os.path.basename(path)}: {nv}v {di}descs")
+        print(f"  {os.path.basename(path)}: {nv}v {len(all_tris)-t_start}t {di}descs"); nfiles+=1
     if not all_verts: return None,None,None,None,None
     V=np.array(all_verts,dtype=np.float32); UV=np.array(all_uvs,dtype=np.float32)
     T=np.array(all_tris,dtype=np.int32); TT=np.array(all_tt,dtype=np.int32)
@@ -380,7 +390,7 @@ def load_geometry(cpt_paths, mapping):
         fn=np.cross(e1,e2); l=np.linalg.norm(fn,axis=1,keepdims=True); l[l==0]=1; fn/=l
         np.add.at(vn,T[:,0],fn); np.add.at(vn,T[:,1],fn); np.add.at(vn,T[:,2],fn)
         l2=np.linalg.norm(vn,axis=1,keepdims=True); l2[l2==0]=1; vn/=l2
-    print(f"  Total: {len(V)}v {len(T)}t")
+    if nfiles>1: print(f"  Total: {len(V)}v {len(T)}t")
     return V,UV,T,TT,vn.astype(np.float32)
 
 # ── File dialogs ───────────────────────────────────────────────────────────────
@@ -394,7 +404,7 @@ def load_msh_block(d, base=0):
     mesh_table_off = u32(d, base+0x18)
     mesh_cnt       = u32(d, base+0x1c)
 
-    all_verts=[]; all_uvs=[]; all_tris=[]; all_tt=[]; mat_hashes=[]; voff=0
+    all_verts=[]; all_uvs=[]; all_cols=[]; all_tris=[]; all_tt=[]; mat_hashes=[]; voff=0
 
     for mi in range(mesh_cnt):
         mt     = base + mesh_table_off + mi*32
@@ -417,6 +427,9 @@ def load_msh_block(d, base=0):
             if not(abs(x)<1e6 and abs(y)<1e6 and abs(z)<1e6): x=y=z=0.0
             all_verts.append([x, y, z])
             all_uvs.append([f32(d,b+20), 1.0 - f32(d,b+24)])
+            # +16 vertex color, read as Xbox D3DCOLOR (bytes B,G,R,A). Byte order
+            # UNVERIFIED: grey values can't tell RGBA from BGRA apart
+            all_cols.append([d[b+18], d[b+17], d[b+16]])
 
         strip = [u16(d, idx_ptr+i*2) for i in range(ic)]
         n_before = len(all_tris)
@@ -439,7 +452,8 @@ def load_msh_block(d, base=0):
             np.array(all_uvs,   dtype=np.float32),
             np.array(all_tris,  dtype=np.int32),
             np.array(all_tt,    dtype=np.int32),
-            mat_hashes)
+            mat_hashes,
+            np.array(all_cols,  dtype=np.float32) / 255.0)
 
 def load_msh_file(path):
     d = read_file(path)
@@ -547,18 +561,121 @@ def ask_files(title, ft=None):
 # ── App ────────────────────────────────────────────────────────────────────────
 class App:
     def __init__(self):
-        self.verts=self.uvs=self.tris=self.tri_tex=self.normals=None
+        self.verts=self.uvs=self.tris=self.tri_tex=self.normals=self.colors=None
         self.gl_tex={}; self.art_data={}; self.tex_mode={}
         self.mode_override={}  # tex idx -> render mode from file data (MSH +0x74)
+        self.tex_names={}      # tex idx -> display name (XSH file name; else "tex N")
         self.user_mode={}      # tex idx -> render mode chosen with B (beats the guess)
         self.sel=None          # texture selected with Tab (tinted), None = none
-        self.title_base="MOHF Viewer"
         self.rot_x=-45.0; self.rot_y=20.0; self.pan_x=0.0; self.pan_y=0.0; self.zoom=1.0
         self.center=np.zeros(3); self.scale=1.0; self.is_msh=False
         self.mb_l=self.mb_r=False; self.last_pos=(0,0)
         self.status="G=Geo  A=ART.cpt  ESC=quit"; self.W=1280; self.H=800
         self.pending=None; self.vbo=None; self.ibo=None; self.ibo_n=0
         self.cpt_paths=[]; self.art_path=None
+        # Info overlay (H): output of the last load only, plus the hotkeys
+        self.show_info=True; self.info_title="No file loaded"; self.info_lines=[]
+        self.ov_tex=None; self.ov_key=None; self.ov_size=(0,0); self.ov_font=None
+
+    HOTKEYS = [
+        ("LMB / RMB drag", "rotate / pan"),
+        ("Scroll", "zoom"),
+        ("G", "load CPT geometry"),
+        ("A", "load ART.cpt textures"),
+        ("M", "load MSH/MPK"),
+        ("X", "load XSH texture"),
+        ("R / T / F / I", "camera: reset / top / front / iso"),
+        ("Tab / Shift+Tab", "select texture"),
+        ("B / Shift+B", "cycle its render mode"),
+        ("Backspace", "reset render modes"),
+        ("H", "hide info"),
+        ("Esc / Q", "quit"),
+    ]
+    INFO_MAX_LINES = 32
+
+    def set_info(self, title, text):
+        lines = [l.rstrip() for l in text.splitlines()
+                 if not l.strip().startswith("Level Radius:")]   # terminal only
+        while lines and not lines[0]: lines.pop(0)
+        while lines and not lines[-1]: lines.pop()
+        if len(lines) > self.INFO_MAX_LINES:
+            more = len(lines) - self.INFO_MAX_LINES + 1
+            lines = lines[:self.INFO_MAX_LINES-1] + [f"  ... {more} more lines (see terminal / mohf_viewer.log)"]
+        self.info_title = title; self.info_lines = lines
+
+    def _overlay_image(self):
+        """Render the overlay boxes with Pillow -> RGBA image."""
+        if self.ov_font is None:
+            for name in ('consola.ttf', 'cour.ttf', 'DejaVuSansMono.ttf'):
+                try: self.ov_font = ImageFont.truetype(name, 14); break
+                except OSError: pass
+            else: self.ov_font = ImageFont.load_default()
+        font = self.ov_font
+        if self.show_info:
+            kw = max(len(k) for k, _ in self.HOTKEYS)
+            sel = self.sel_line()
+            info = self.info_lines + (["", sel] if sel else [])
+            blocks = [(self.info_title, info),
+                      ("Hotkeys", [f"{k:<{kw}}  {v}" for k, v in self.HOTKEYS])]
+        else:
+            blocks = [("H = show info", [])]
+        asc, desc = font.getmetrics(); lh = asc + desc + 2; pad = 8; gap = 14
+        sizes = []
+        for title, lines in blocks:
+            w = max(font.getlength(l) for l in [title] + lines)
+            sizes.append((int(w) + 2*pad, (1 + len(lines))*lh + 2*pad - 2))
+        W = max(w for w, _ in sizes); H = sum(h for _, h in sizes) + gap*(len(blocks)-1)
+        img = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(img)
+        y = 0
+        for (title, lines), (bw, bh) in zip(blocks, sizes):
+            d.rectangle([0, y, bw-1, y+bh-1], fill=(10, 12, 18, 200), outline=(80, 90, 110, 230))
+            d.text((pad, y+pad), title, font=font, fill=(255, 205, 90, 255))
+            for i, l in enumerate(lines):
+                d.text((pad, y+pad+(i+1)*lh), l, font=font, fill=(222, 226, 234, 255))
+            y += bh + gap
+        return img
+
+    def draw_vcolor(self, tri_arr):
+        """Untextured MSH piece: vertex colors as stored, unlit (they look like
+        baked lighting; Field_Phone_1_1 mesh 4 is near-black, as in-game)."""
+        glDisable(GL_TEXTURE_2D); glDisable(GL_LIGHTING)
+        glEnableClientState(GL_VERTEX_ARRAY); glEnableClientState(GL_COLOR_ARRAY)
+        glVertexPointer(3,GL_FLOAT,0,self.verts[tri_arr].astype(np.float32).tobytes())
+        glColorPointer(3,GL_FLOAT,0,self.colors[tri_arr].astype(np.float32).tobytes())
+        glDrawArrays(GL_TRIANGLES,0,len(tri_arr))
+        glDisableClientState(GL_COLOR_ARRAY)
+        glEnable(GL_LIGHTING); glEnable(GL_TEXTURE_2D); glColor3f(1,1,1)
+
+    def draw_overlay(self):
+        key = (self.show_info, self.info_title, tuple(self.info_lines), self.sel_line())
+        if key != self.ov_key:
+            img = self._overlay_image()
+            if self.ov_tex is None: self.ov_tex = glGenTextures(1)
+            glBindTexture(GL_TEXTURE_2D, self.ov_tex)
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST)
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST)
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE)
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, img.width, img.height, 0,
+                         GL_RGBA, GL_UNSIGNED_BYTE, img.tobytes())
+            self.ov_key = key; self.ov_size = img.size
+        # Screen-space pass: pixel coordinates, y down
+        glViewport(0, 0, self.W, self.H)
+        glMatrixMode(GL_PROJECTION); glLoadIdentity(); glOrtho(0, self.W, self.H, 0, -1, 1)
+        glMatrixMode(GL_MODELVIEW); glLoadIdentity()
+        glDisable(GL_LIGHTING); glDisable(GL_DEPTH_TEST); glDisable(GL_ALPHA_TEST)
+        glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+        glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, self.ov_tex); glColor4f(1, 1, 1, 1)
+        x, y = 10, 10; w, h = self.ov_size
+        glBegin(GL_QUADS)
+        glTexCoord2f(0, 0); glVertex2f(x, y)
+        glTexCoord2f(1, 0); glVertex2f(x+w, y)
+        glTexCoord2f(1, 1); glVertex2f(x+w, y+h)
+        glTexCoord2f(0, 1); glVertex2f(x, y+h)
+        glEnd()
+        # Restore the 3D state draw() expects (untextured path relies on no bound texture)
+        glBindTexture(GL_TEXTURE_2D, 0); glDisable(GL_TEXTURE_2D)
+        glEnable(GL_LIGHTING); glEnable(GL_DEPTH_TEST)
 
     def setup_gl(self):
         glEnable(GL_DEPTH_TEST); glEnable(GL_TEXTURE_2D)
@@ -586,7 +703,7 @@ class App:
                        for idx,(w,h,arr) in self.art_data.items()}
         self.user_mode={}; self.sel=None
         counts={m:list(self.tex_mode.values()).count(m) for m in ('opaque','cutout','blend')}
-        print(f"  {len(self.gl_tex)} GL Textures Uploaded ({counts['opaque']} opaque, "
+        print(f"  {len(self.gl_tex)} GL Textures Applied ({counts['opaque']} opaque, "
               f"{counts['cutout']} cutout, {counts['blend']} blend)")
 
     # ── Manual render modes (Tab = select texture, B = cycle its mode) ──
@@ -619,17 +736,17 @@ class App:
         print(f"  tex {self.sel}: {self.eff_mode(self.sel)} "
               f"({'manual' if new else 'auto, guess=' + self.tex_mode.get(self.sel, 'opaque')})")
 
-    def title(self):
-        if self.sel is None:
-            hint = "  |  Tab = select texture" if self.selectable() else ""
-            return self.title_base + hint
-        src = 'manual' if self.sel in self.user_mode else 'auto'
+    def sel_line(self):
+        """Overlay line for the texture selected with Tab, or None."""
+        if self.sel is None or self.sel not in self.art_data: return None
         w, h, _ = self.art_data[self.sel]
-        return (f"{self.title_base}  |  tex {self.sel} ({w}x{h}): {self.eff_mode(self.sel)} "
-                f"[{src}]  B/Shift+B = mode  Backspace = reset all")
+        src = 'manual' if self.sel in self.user_mode else 'auto'
+        name = self.tex_names.get(self.sel, f"tex {self.sel}")
+        return f"Selected texture: {name}  {w}x{h}  {self.eff_mode(self.sel)} ({src})"
 
-    def set_geo(self,V,UV,T,TT,N):
+    def set_geo(self,V,UV,T,TT,N,C=None):
         self.verts=V; self.uvs=UV; self.tris=T; self.tri_tex=TT; self.normals=N
+        self.colors=C   # per-vertex RGB (MSH only): used for untextured pieces
         self.center=V.mean(axis=0)
         # Radius = maximum extent from the center in any direction
         self.radius=float(np.linalg.norm(V-self.center,axis=1).max())
@@ -678,6 +795,8 @@ class App:
                 else:              glColor3f(1,1,1)
                 glBindTexture(GL_TEXTURE_2D, self.gl_tex.get(tx,0))
                 tri_arr=self.tris[tlist].flatten()
+                if tx not in self.gl_tex and self.colors is not None:
+                    self.draw_vcolor(tri_arr); return
                 vd=self.verts[tri_arr].astype(np.float32)
                 nd=self.normals[tri_arr].astype(np.float32)
                 ud=self.uvs[tri_arr].astype(np.float32)
@@ -714,6 +833,8 @@ class App:
             glDisableClientState(GL_NORMAL_ARRAY)
             glDisableClientState(GL_TEXTURE_COORD_ARRAY)
             glDisable(GL_TEXTURE_2D)
+        elif self.colors is not None:
+            self.draw_vcolor(self.tris.flatten())
         else:
             glColor3f(0.72,0.65,0.54)
             glEnableClientState(GL_VERTEX_ARRAY); glEnableClientState(GL_NORMAL_ARRAY)
@@ -734,7 +855,7 @@ def _reload_geo():
     r=load_geometry(app.cpt_paths,m)
     if r[0] is not None: app.set_geo(*r); app.is_msh=False
 
-def cb_resize(w,h): app.W,app.H=w,max(h,1)
+def cb_resize(win,w,h): app.W,app.H=w,max(h,1)
 def cb_mb(win,btn,act,mod):
     if btn==glfw.MOUSE_BUTTON_LEFT: app.mb_l=(act==glfw.PRESS)
     if btn==glfw.MOUSE_BUTTON_RIGHT: app.mb_r=(act==glfw.PRESS)
@@ -755,15 +876,18 @@ def cb_key(win,key,sc,act,mod):
     elif key==glfw.KEY_A: app.pending='art'
     elif key==glfw.KEY_M: app.pending='msh'
     elif key==glfw.KEY_X: app.pending='xsh'
+    elif key==glfw.KEY_H: app.show_info=not app.show_info
     elif key in (glfw.KEY_TAB, glfw.KEY_B, glfw.KEY_BACKSPACE):
         back = -1 if mod & glfw.MOD_SHIFT else 1
         if key==glfw.KEY_TAB: app.cycle_sel(back)
         elif key==glfw.KEY_B: app.cycle_mode(back)
         else: app.user_mode={}; print("  Render modes reset to best guess")
-        glfw.set_window_title(win, app.title())
 
-def set_title(win, base):
-    app.title_base=base; glfw.set_window_title(win, app.title())
+def files_label(kind, n):
+    return kind if n==1 else f"{kind} ({n} files)"
+
+def set_title(win, text):
+    glfw.set_window_title(win, f"MOHF Viewer  |  {text}")
 
 def main():
     if not glfw.init(): sys.exit(1)
@@ -777,36 +901,47 @@ def main():
     glfw.set_cursor_pos_callback(win,cb_cur)
     glfw.set_scroll_callback(win,cb_scroll)
     glfw.set_key_callback(win,cb_key)
+    app.W,app.H=glfw.get_framebuffer_size(win); app.H=max(app.H,1)
     app.setup_gl()
-    print("MOHF Viewer  |  G=Geo  A=ART.cpt  M=MSH/MPK  X=XSH  R=Reset  T=Top  F=Front  Tab/B=Render-Mode  ESC=Quit")
+    print("MOHF Viewer  |  G=Geo  A=ART.cpt  M=MSH/MPK  X=XSH  R=Reset  T=Top  F=Front  Tab/B=Render-Mode  H=Info  ESC=Quit")
 
     while not glfw.window_should_close(win):
         glfw.poll_events()
         if app.pending:
             kind=app.pending; app.pending=None
+            cap=sys.stdout.cap=[]; info=None
             try:
                 if kind=='geo':
                     paths=ask_files('CPT Files',[('CPT','*.cpt'),('All','*.*')])
                     if paths:
                         app.cpt_paths=sorted(paths)
-                        print(f"Load {len(app.cpt_paths)} CPTs..."); _reload_geo()
+                        info=(os.path.basename(paths[0]) if len(paths)==1
+                              else f"CPT geometry ({len(paths)} files)")
+                        print(); print(f"Load {len(app.cpt_paths)} CPTs..."); _reload_geo()
                         if app.verts is not None:
-                            set_title(win,f"MOHF Viewer [{len(app.verts)}v {len(app.tris)}t]")
+                            set_title(win,files_label("CPT geometry",len(paths)))
                 elif kind=='art':
                     path=ask_file('Load ART.cpt',[('CPT','*.cpt'),('All','*.*')])
                     if path:
-                        app.art_path=path
-                        print(f"Load Textures {os.path.basename(path)}...")
-                        app.art_data=load_art_textures(path); app.mode_override={}
+                        app.art_path=path; info=f"{os.path.basename(path)} (textures)"
+                        print(); print(f"Load Textures {os.path.basename(path)}...")
+                        app.art_data=load_art_textures(path); app.mode_override={}; app.tex_names={}
                         app.upload_textures()
                         if app.cpt_paths:
                             print("  Rebuild Mapping..."); _reload_geo()
+                        set_title(win, files_label("CPT geometry",len(app.cpt_paths))+" + ART.cpt"
+                                  if app.cpt_paths and not app.is_msh else "ART.cpt textures")
                 elif kind=='msh':
                     paths=ask_files('MSH/MPK Files',[('MSH/MPK','*.msh *.mpk'),('All','*.*')])
                     if paths:
-                        all_v=[]; all_uv=[]; all_t=[]; all_tt=[]; voff=0
+                        info=(os.path.basename(paths[0]) if len(paths)==1
+                              else f"MSH/MPK ({len(paths)} files)")
+                        print(); print(f"Load {len(paths)} MSH/MPK...")
+                        all_v=[]; all_uv=[]; all_c=[]; all_t=[]; all_tt=[]; voff=0
                         msh_tex_data={}; msh_modes={}; tex_offset=0
-                        for path in paths:
+                        for pi,path in enumerate(paths):
+                            if pi: print()   # blank line between the files' blocks
+                            v_start=voff; t_start=sum(len(t) for t in all_t)
                             d=read_file(path)
                             ext=os.path.splitext(path)[1].lower()
                             if ext=='.mpk':
@@ -818,9 +953,9 @@ def main():
                             for d_,base in blocks:
                                 r=load_msh_block(d_,base)
                                 if r is None: continue
-                                V,UV,T,TT,mh=r
+                                V,UV,T,TT,mh,C=r
                                 if len(T)==0: continue
-                                all_v.append(V); all_uv.append(UV)
+                                all_v.append(V); all_uv.append(UV); all_c.append(C)
                                 all_t.append(T+voff)
                                 all_tt.extend([ti+tex_offset for ti in TT])
                                 # Load textures
@@ -832,9 +967,11 @@ def main():
                                     msh_modes[mi+tex_offset]=m
                                 tex_offset+=len(mh) if mh else 1
                                 voff+=len(V)
-                            print(f"  {os.path.basename(path)}: {voff}v")
+                            print(f"  {os.path.basename(path)}: {voff-v_start}v "
+                                  f"{sum(len(t) for t in all_t)-t_start}t")
                         if all_v:
-                            V=np.concatenate(all_v); UV=np.concatenate(all_uv)
+                            if len(paths)>1: print()
+                            V=np.concatenate(all_v); UV=np.concatenate(all_uv); C=np.concatenate(all_c)
                             T=np.concatenate(all_t); TT=np.array(all_tt,dtype=np.int32)
                             vn=np.zeros_like(V)
                             if len(T):
@@ -842,17 +979,22 @@ def main():
                                 fn=np.cross(e1,e2); l=np.linalg.norm(fn,axis=1,keepdims=True); l[l==0]=1; fn/=l
                                 np.add.at(vn,T[:,0],fn); np.add.at(vn,T[:,1],fn); np.add.at(vn,T[:,2],fn)
                                 l2=np.linalg.norm(vn,axis=1,keepdims=True); l2[l2==0]=1; vn/=l2
-                            app.set_geo(V,UV,T,TT,vn.astype(np.float32))
+                            app.set_geo(V,UV,T,TT,vn.astype(np.float32),C)
                             app.is_msh=True
                             # Upload textures
                             if msh_tex_data:
-                                app.art_data=msh_tex_data; app.mode_override=msh_modes
+                                app.art_data=msh_tex_data; app.mode_override=msh_modes; app.tex_names={}
                                 app.upload_textures()
                                 print(f"  {len(msh_tex_data)} Textures loaded")
-                            set_title(win,f"MOHF Viewer MSH [{len(V)}v {len(T)}t]")
-                            print(f"  Total: {len(V)}v {len(T)}t")
+                            else:
+                                app.art_data={}; app.mode_override={}; app.tex_names={}
+                                app.upload_textures()
+                            exts=sorted({os.path.splitext(p_)[1][1:].upper() for p_ in paths})
+                            set_title(win,files_label("/".join(exts) or "MSH",len(paths)))
+                            if len(paths)>1: print(f"  Total: {len(V)}v {len(T)}t")
                 elif kind=='xsh':
                     path=ask_file('XSH Texture',[('XSH','*.xsh'),('All','*.*')])
+                    if path: info=os.path.basename(path); print(); print("Load XSH...")
                     r=load_xsh_file(path) if path else None
                     if r:
                         w,h,arr=r; a=w/max(w,h); b=h/max(w,h)
@@ -863,11 +1005,16 @@ def main():
                         N=np.tile(np.array([0,0,1],dtype=np.float32),(4,1))
                         app.set_geo(V,UV,T,np.zeros(2,dtype=np.int32),N); app.is_msh=True
                         app.rot_x=app.rot_y=0
-                        app.art_data={0:r}; app.mode_override={}; app.upload_textures()
-                        set_title(win,f"MOHF Viewer XSH [{os.path.basename(path)} {w}x{h}]")
+                        app.art_data={0:r}; app.mode_override={}
+                        app.tex_names={0:os.path.splitext(os.path.basename(path))[0]}; app.upload_textures()
+                        set_title(win,"XSH texture")
             except Exception as e:
                 import traceback; traceback.print_exc(); print(f"Error: {e}")
-        app.draw(); glfw.swap_buffers(win)
+                info=info or "Load failed"
+            finally:
+                sys.stdout.cap=None
+            if info: app.set_info(info, ''.join(cap))
+        app.draw(); app.draw_overlay(); glfw.swap_buffers(win)
     glfw.terminate()
 
 if __name__=='__main__': main()
